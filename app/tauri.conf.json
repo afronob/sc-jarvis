@@ -9,17 +9,28 @@
   },
   "app": {
     "windows": [],
-    "security": { "csp": null }
+    "security": {
+      "csp": null
+    }
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis", "msi"],
+    "targets": [
+      "nsis",
+      "msi"
+    ],
     "publisher": "afronob",
     "category": "Utility",
     "shortDescription": "Assistant vocal non officiel pour Star Citizen",
     "copyright": "MIT. Non affilié à Cloud Imperium Games.",
     "licenseFile": "../LICENSE",
-    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.ico", "icons/icon.png"],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.ico",
+      "icons/icon.png"
+    ],
     "resources": {
       "../target/release/jarvis.exe": "jarvis.exe",
       "../target/release/libvosk.dll": "libvosk.dll",
@@ -29,8 +40,28 @@
       "../THIRD-PARTY-NOTICES.md": "THIRD-PARTY-NOTICES.md"
     },
     "windows": {
-      "webviewInstallMode": { "type": "downloadBootstrapper" },
-      "nsis": { "installMode": "currentUser", "languages": ["French", "English"] }
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper"
+      },
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": [
+          "French",
+          "English"
+        ]
+      }
+    },
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDc2RUMxQzhFMTI0NUQzOTAKUldTUTAwVVNqaHpzZHRrY2JNU0NFNW1qN2NiZWZzWjB3RjJURm9UVTBMZFRjQ3QyeVNBYWNzQUEK",
+      "endpoints": [
+        "https://github.com/afronob/sc-jarvis/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
     }
   }
 }

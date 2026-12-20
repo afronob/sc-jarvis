@@ -16,5 +16,7 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 sc-jarvis = { path = ".." }
 tauri = { version = "2", features = [] }
+tauri-plugin-updater = "2"
+serde_json = "1"
 tokio = { version = "1", features = ["sync"] }
 anyhow = "1"

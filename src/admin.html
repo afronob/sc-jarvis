@@ -246,7 +246,8 @@
   #pass-state.ok { color: var(--ok); } #pass-state.warn { color: var(--warn); }
   .setup { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; padding: 24px; overflow: auto;
     background: radial-gradient(ellipse 80% 60% at 50% 0%, #0e3346ee, #05090df5 70%); backdrop-filter: blur(6px); }
-  .setup-lang { position: absolute; top: 18px; right: 22px; }
+  .setup-langs { display: flex; gap: 14px; margin: 18px 0 6px; }
+  .setup-langs .lang-big { flex: 1; padding: 18px 0; font: 600 18px var(--head); letter-spacing: .1em; }
   .lang-pick { display: inline-flex; gap: 0; margin-left: 10px; vertical-align: middle; }
   .lang-pick .lang-btn { border-radius: 0; padding: 3px 10px; font-size: 12px; text-transform: none; letter-spacing: 0; }
   .lang-pick .lang-btn:first-child { border-radius: 3px 0 0 3px; }
@@ -403,6 +404,7 @@
 <main>
   <div>
     <div class="panel">
+      <div id="update-banner" class="legacy info" hidden></div>
       <div id="comp-banner" class="legacy" hidden></div>
       <div class="tabs" role="tablist">
         <button role="tab" id="tab-btn-list" aria-selected="true">Workflows</button>
@@ -470,6 +472,11 @@
           <div class="game-grid">
             <div><span class="hint">SC Jarvis</span><b id="a-version">…</b></div>
             <div><span class="hint">Star Citizen SDK</span><b id="a-sdk">…</b></div>
+          </div>
+          <div id="u-row" class="pass-form" hidden>
+            <span id="u-state" class="hint"></span>
+            <button id="u-check" type="button">Rechercher une mise à jour</button>
+            <button id="u-install" type="button" class="primary" hidden>Installer</button>
           </div>
           <p class="hint">Version du SDK compilée dans cette build (tag de <code>cig-oss/starcitizen-sdk</code>, fixé dans Cargo.toml). Si une mise à jour du jeu change le protocole de télémétrie, la connexion échoue : il faut une nouvelle version de SC Jarvis basée sur le tag correspondant.</p>
         </section>
@@ -553,20 +560,25 @@
 <div id="setup" class="setup" hidden role="dialog" aria-modal="true" aria-labelledby="setup-title">
   <div class="setup-box">
     <h1 id="setup-title"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="13" fill="none" stroke="#3ee0ff" stroke-width="1.5" stroke-dasharray="6 3" opacity=".7"/><circle cx="16" cy="16" r="8" fill="none" stroke="#3ee0ff" stroke-width="2"/><circle cx="16" cy="16" r="3" fill="#3ee0ff"/></svg>Initialisation de Jarvis</h1>
-    <div class="setup-lang"><span class="lang-pick"><button type="button" class="lang-btn" data-lang="fr">Français</button><button type="button" class="lang-btn" data-lang="en">English</button></span></div>
     <ol class="setup-steps" id="setup-steps">
-      <li data-step="0">Composants vocaux</li>
-      <li data-step="1">Passphrase du jeu</li>
-      <li data-step="2">Actions du jeu</li>
+      <li data-step="0">Langue · Language</li>
+      <li data-step="1">Composants vocaux</li>
+      <li data-step="2">Passphrase du jeu</li>
+      <li data-step="3">Actions du jeu</li>
     </ol>
     <section data-step="0">
-      <h2>1. Composants vocaux</h2>
-      <p>Jarvis a besoin du modèle de reconnaissance vocale pour vous entendre. Piper et une voix lui donnent une voix naturelle ; sans eux, il parle avec la voix de Windows.</p>
-      <div id="setup-comps" class="comp-list"></div>
-      <div class="setup-nav"><span class="hint" id="setup-comps-hint"></span><button id="setup-next0" class="primary">Continuer</button></div>
+      <h2>1. Language · Langue</h2>
+      <p>Choose Jarvis's language: what you say to it, what it answers, and this interface.<br>Choisissez la langue de Jarvis : ce que vous lui dites, ce qu'il répond, et cette interface.</p>
+      <div class="setup-langs"><button type="button" class="lang-big" data-lang="en">English</button><button type="button" class="lang-big" data-lang="fr">Français</button></div>
     </section>
     <section data-step="1">
-      <h2>2. Passphrase du jeu</h2>
+      <h2>2. Composants vocaux</h2>
+      <p>Jarvis a besoin du modèle de reconnaissance vocale pour vous entendre. Piper et une voix lui donnent une voix naturelle ; sans eux, il parle avec la voix de Windows.</p>
+      <div id="setup-comps" class="comp-list"></div>
+      <div class="setup-nav"><span class="hint" id="setup-comps-hint"></span><button id="setup-back0">Retour</button><button id="setup-next0" class="primary">Continuer</button></div>
+    </section>
+    <section data-step="2">
+      <h2>3. Passphrase du jeu</h2>
       <p>Dans Star Citizen : <b>Options &gt; Comms, FOIP, VR &amp; Head Tracking</b>, réglez <b>Game Telemetry</b> et <b>Game Telemetry Actions</b> sur <b>Oui</b>, puis copiez la <b>Game Telemetry Passphrase</b>.</p>
       <form id="setup-pass-form" class="pass-form" autocomplete="off">
         <input id="setup-pass" type="password" placeholder="passphrase du jeu" aria-label="Passphrase du jeu" autocomplete="new-password">
@@ -575,8 +587,8 @@
       <p class="hint" id="setup-pass-state"></p>
       <div class="setup-nav"><button id="setup-back1">Retour</button><button id="setup-next1" class="primary">Continuer</button></div>
     </section>
-    <section data-step="2">
-      <h2>3. Récupérer les actions du jeu</h2>
+    <section data-step="3">
+      <h2>4. Récupérer les actions du jeu</h2>
       <p>La liste des actions que Jarvis peut déclencher vient du jeu lui-même, et dépend de sa version. Lancez <b>Star Citizen</b> jusqu'au menu principal ou dans l'univers, puis connectez-vous.</p>
       <div class="setup-connect"><button id="setup-connect" class="primary">Se connecter au jeu</button><span id="setup-connect-out" class="hint"></span></div>
       <div class="setup-nav"><button id="setup-back2">Retour</button><button id="setup-done" class="primary" disabled>Terminer</button></div>
@@ -2419,6 +2431,71 @@ $("#g-connect").onclick = async () => {
 };
 pollGame();
 setInterval(pollGame, 4000);
+
+// ---- Updates of the desktop app (signed GitHub releases).
+const UPDATE_LATER = "jarvis-update-later";
+const upd = { s: null };
+async function loadUpdate(check, quiet) {
+  try {
+    upd.s = await api(check ? "POST" : "GET", check ? "/api/update/check" : "/api/update");
+  } catch (e) {
+    if (!quiet) toast(e.message, true);
+    return;
+  }
+  renderUpdate();
+  if (upd.s.installing) setTimeout(() => loadUpdate(false, true), 700);
+}
+function renderUpdate() {
+  const s = upd.s;
+  $("#u-row").hidden = !s?.enabled;
+  if (!s?.enabled) return;
+  const a = s.available;
+  let text;
+  if (s.installing) {
+    const pct = s.total ? ` ${Math.round((100 * s.received) / s.total)} %` : "";
+    text = L(`Téléchargement de la version ${a?.version ?? ""}…${pct} SC Jarvis redémarrera tout seul.`, `Downloading version ${a?.version ?? ""}…${pct} SC Jarvis will restart by itself.`);
+  } else if (s.checking) text = L("Recherche d'une mise à jour…", "Checking for an update…");
+  else if (s.error) text = /valid release JSON/.test(s.error)
+    ? L("Aucune version publiée trouvée sur GitHub (ou pas de connexion).", "No published release found on GitHub (or no connection).")
+    : L("Vérification impossible : ", "Check failed: ") + s.error;
+  else if (a) text = L(`Version ${a.version} disponible (installée : ${a.current}).`, `Version ${a.version} available (installed: ${a.current}).`);
+  else if (s.checked) text = L("SC Jarvis est à jour.", "SC Jarvis is up to date.");
+  else text = "";
+  $("#u-state").textContent = text;
+  $("#u-state").title = a?.notes || "";
+  $("#u-install").hidden = !a || s.installing;
+  $("#u-install").textContent = a ? L(`Installer la version ${a.version}`, `Install version ${a.version}`) : "";
+  $("#u-check").disabled = s.checking || s.installing;
+
+  const banner = $("#update-banner");
+  const show = a && (s.installing || localStorage.getItem(UPDATE_LATER) !== a.version);
+  banner.hidden = !show;
+  if (!show) return;
+  const msg = Object.assign(document.createElement("span"), { textContent: s.installing ? text : L(`SC Jarvis ${a.version} est disponible.`, `SC Jarvis ${a.version} is available.`) + (a.notes ? " " + a.notes.split("\n")[0] : "") });
+  const parts = [msg];
+  if (!s.installing) {
+    const go = Object.assign(document.createElement("button"), { className: "primary", textContent: L("Mettre à jour", "Update") });
+    go.onclick = installUpdate;
+    const later = Object.assign(document.createElement("button"), { textContent: L("Plus tard", "Later") });
+    later.onclick = () => { localStorage.setItem(UPDATE_LATER, a.version); renderUpdate(); };
+    parts.push(go, later);
+  }
+  banner.replaceChildren(...parts);
+}
+async function installUpdate() {
+  if (state.dirty) return toast(L("Enregistrez ou rechargez d'abord vos modifications.", "Save or reload your changes first."), true);
+  try {
+    await api("POST", "/api/update/install");
+    loadUpdate(false, true);
+  } catch (e) { toast(e.message, true); }
+}
+$("#u-check").onclick = () => { upd.s = { ...upd.s, checking: true }; renderUpdate(); loadUpdate(true); };
+$("#u-install").onclick = installUpdate;
+// Once at start, quietly: the desktop app only (404 elsewhere).
+(async () => {
+  await loadUpdate(false, true);
+  if (upd.s?.enabled && !upd.s.checked) loadUpdate(true, true);
+})();
 document.addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key === "s") { e.preventDefault(); if (state.dirty) save(); }
 });
@@ -2536,9 +2613,11 @@ function renderJarvis() {
 // Shown whenever one of them is missing; the game list comes first because actions depend on
 // the game version.
 const setup = { step: null, connecting: false, loaded: false };
+const LANG_CHOSEN = "jarvis-lang-chosen";
 const setupNeeds = () => {
-  const modelOk = comps.list.find((c) => c.id === "model")?.installed ?? true;
+  const modelOk = comps.list.filter((c) => c.need === "required").every((c) => c.installed);
   return {
+    lang: !localStorage.getItem(LANG_CHOSEN),
     comps: !modelOk,
     pass: !!jarvis.status && !jarvis.status.passphrase_source,
     actions: state.mode !== "mock" && !state.actions.length,
@@ -2550,10 +2629,11 @@ function renderSetup() {
   const open = need.comps || need.pass || need.actions || setup.step !== null && setup.forced;
   const box = $("#setup");
   if (!open) { box.hidden = true; setup.step = null; return; }
-  if (setup.step === null) setup.step = need.comps ? 0 : need.pass ? 1 : 2;
+  if (setup.step === null) setup.step = need.lang ? 0 : need.comps ? 1 : need.pass ? 2 : 3;
   box.hidden = false;
   $("#comp-banner").hidden = true;
-  const done = [!need.comps, !need.pass, !need.actions];
+  const done = [!need.lang, !need.comps, !need.pass, !need.actions];
+  for (const b of document.querySelectorAll(".lang-big")) b.classList.toggle("primary", b.dataset.lang === LANG);
   for (const li of $("#setup-steps").children) {
     const i = +li.dataset.step;
     li.className = i === setup.step ? "cur" : done[i] ? "done" : "";
@@ -2598,10 +2678,27 @@ function renderSetup() {
   $("#setup-connect").disabled = setup.connecting;
 }
 const setupGo = (step) => { setup.step = step; renderSetup(); };
-$("#setup-next0").onclick = () => setupGo(1);
-$("#setup-back1").onclick = () => setupGo(0);
-$("#setup-next1").onclick = () => setupGo(2);
-$("#setup-back2").onclick = () => setupGo(1);
+$("#setup-next0").onclick = () => setupGo(2);
+$("#setup-back1").onclick = () => setupGo(1);
+$("#setup-next1").onclick = () => setupGo(3);
+$("#setup-back2").onclick = () => setupGo(2);
+// Step 1: the language. Another language reloads the page, which reopens the setup at step 2.
+for (const b of document.querySelectorAll(".lang-big")) {
+  b.onclick = async () => {
+    localStorage.setItem(LANG_CHOSEN, "1");
+    if (b.dataset.lang === LANG) return setupGo(1);
+    try {
+      await api("POST", "/api/lang", { lang: b.dataset.lang });
+      sessionStorage.setItem("jarvis-setup-resume", "1");
+      location.reload();
+    } catch (e) { toast(e.message, true); }
+  };
+}
+if (sessionStorage.getItem("jarvis-setup-resume")) {
+  sessionStorage.removeItem("jarvis-setup-resume");
+  setup.forced = true;
+  setup.step = 1;
+}
 $("#setup-pass-form").onsubmit = async (e) => {
   e.preventDefault();
   const input = $("#setup-pass");
@@ -2610,7 +2707,7 @@ $("#setup-pass-form").onsubmit = async (e) => {
     jarvis.status = await api("PUT", "/api/passphrase", { passphrase: input.value });
     input.value = "";
     renderJarvis();
-    setupGo(2);
+    setupGo(3);
   } catch (err) { toast("Passphrase non enregistrée : " + err.message, true); }
 };
 $("#setup-connect").onclick = async () => {
@@ -2645,6 +2742,7 @@ $("#setup-connect").onclick = async () => {
 };
 $("#setup-done").onclick = () => { setup.forced = false; setup.step = null; $("#setup").hidden = true; loadComponents(); };
 $("#setup-again").onclick = () => { setup.forced = true; setup.step = 0; renderSetup(); };
+$("#setup-back0") && ($("#setup-back0").onclick = () => setupGo(0));
 
 // ---- Speech components (Vosk model, Piper, voices), downloaded on demand.
 const comps = { list: [], timer: null };
@@ -2862,11 +2960,11 @@ const EN = {
     "Drag a node's header to move it (or the arrow keys). Drag from an output dot to a node to link them, to empty space to cut the link. Links can also be set on the right. Shift+click or Ctrl+click: multiple selection; Ctrl+C / Ctrl+V: copy and paste nodes, also between workflows; Delete or Backspace: delete the selection.",
   "Tester une phrase": "Test a phrase", "Console": "Console", "état de vol": "flight state", "non reconnus": "unrecognised", "Pause": "Pause", "Reprendre": "Resume",
   "Vider l'affichage": "Clear the display", "Initialisation de Jarvis": "Jarvis setup", "Passphrase du jeu": "Game passphrase",
-  "1. Composants vocaux": "1. Speech components",
+  "2. Composants vocaux": "2. Speech components",
   "Jarvis a besoin du modèle de reconnaissance vocale pour vous entendre. Piper et une voix lui donnent une voix naturelle ; sans eux, il parle avec la voix de Windows.":
     "Jarvis needs the speech recognition model to hear you. Piper and a voice give it a natural voice; without them, it speaks with the Windows voice.",
-  "Continuer": "Continue", "2. Passphrase du jeu": "2. Game passphrase", "Dans Star Citizen :": "In Star Citizen:", ", réglez": ", set", "et": "and", "sur": "to", "Oui": "Yes",
-  ", puis copiez la": ", then copy the", "Retour": "Back", "3. Récupérer les actions du jeu": "3. Get the game's actions",
+  "Continuer": "Continue", "3. Passphrase du jeu": "3. Game passphrase", "Dans Star Citizen :": "In Star Citizen:", ", réglez": ", set", "et": "and", "sur": "to", "Oui": "Yes",
+  ", puis copiez la": ", then copy the", "Retour": "Back", "4. Récupérer les actions du jeu": "4. Get the game's actions",
   "La liste des actions que Jarvis peut déclencher vient du jeu lui-même, et dépend de sa version. Lancez": "The list of actions Jarvis can trigger comes from the game itself, and depends on its version. Start",
   "jusqu'au menu principal ou dans l'univers, puis connectez-vous.": "to the main menu or in the universe, then connect.", "Terminer": "Finish",
   "Actions du jeu": "Game actions",
@@ -2947,6 +3045,7 @@ const EN = {
   "Obligatoire": "Required", "Recommandé": "Recommended", "Optionnel": "Optional", "Détails": "Details",
   "hors ligne (actions.json)": "offline (actions.json)", "jeu connecté": "game connected", "Workflow": "Workflow",
   "Langue · Language": "Language · Langue",
+  "Rechercher une mise à jour": "Check for an update",
   "Action du jeu": "Game action", "Maintien (ms)": "Hold (ms)", "Durée (ms)": "Duration (ms)", "Délai maximal (ms)": "Maximum wait (ms)",
   "Issue (journal et réglages de la voix)": "Outcome (log and voice settings)", "Texte, une ligne par variante": "Text, one line per variant",
   "Domaine public": "Public domain", "Condition": "Condition",

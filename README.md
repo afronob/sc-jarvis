@@ -11,9 +11,13 @@ Say a phrase from `commands.toml`, and the game runs the matching action via
 ## Desktop app (Windows)
 
 Download the installer from the [Releases](https://github.com/afronob/sc-jarvis/releases)
-page and run it. On first launch, **Réglages > Composants vocaux** downloads the Vosk
-model, Piper and a voice from their official sources (about 125 MB); enter the game
-passphrase in **Réglages > Connexion au jeu**. Data lives in `%APPDATA%\sc-jarvis`.
+page and run it. The first-run setup asks for the language, downloads the Vosk model,
+Piper and a voice from their official sources (about 125 MB), then takes the game
+passphrase and reads the game's actions. Data lives in `%APPDATA%\sc-jarvis`.
+
+The app updates itself: at start, and from **Settings > About**, it reads `latest.json`
+from the latest GitHub release, offers the new version, and installs it only if its
+signature matches the public key in `app/tauri.conf.json`.
 
 Build it yourself (after the prerequisites below and `scripts\fetch-deps.ps1 -LibOnly`):
 
@@ -22,8 +26,14 @@ cargo install tauri-cli --version "^2" --locked
 cd app && cargo tauri build      # installers in target/release/bundle/
 ```
 
+The build signs the installers for the updater, so it needs the private key:
+`TAURI_SIGNING_PRIVATE_KEY` (the key, or the path of its file) and
+`TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. A fork makes its own pair with
+`cargo tauri signer generate` and puts the public key in `app/tauri.conf.json`.
+
 Releases are built by GitHub Actions when a tag `v<version>` is pushed; the version must
-match `app/Cargo.toml`.
+match `app/Cargo.toml`, and the repository secret `TAURI_SIGNING_PRIVATE_KEY` must hold
+the private key. The release carries the installers, their signatures and `latest.json`.
 
 ## Prerequisites
 

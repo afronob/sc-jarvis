@@ -10,8 +10,60 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use sc_jarvis::admin_server::{self, Args};
-use tauri::{WebviewUrl, WebviewWindowBuilder};
+use std::sync::{Arc, Mutex};
+
+use sc_jarvis::admin_server::{self, Args, BoxFuture, UpdateInfo, Updater};
+use tauri::{AppHandle, WebviewUrl, WebviewWindowBuilder};
+use tauri_plugin_updater::UpdaterExt;
+
+/// Updates from the GitHub releases (endpoint and public key in tauri.conf.json). The plugin
+/// checks each download's signature against that key before installing it.
+struct GithubUpdater {
+    handle: AppHandle,
+    /// The update found by the last check, installed by `install`.
+    pending: Arc<Mutex<Option<tauri_plugin_updater::Update>>>,
+}
+
+impl Updater for GithubUpdater {
+    fn check(&self) -> BoxFuture<anyhow::Result<Option<UpdateInfo>>> {
+        let handle = self.handle.clone();
+        let pending = self.pending.clone();
+        Box::pin(async move {
+            let update = handle.updater()?.check().await?;
+            let info = update.as_ref().map(|u| UpdateInfo {
+                version: u.version.clone(),
+                current: u.current_version.clone(),
+                notes: u.body.clone(),
+                date: u.date.map(|d| d.date().to_string()),
+            });
+            *pending.lock().unwrap() = update;
+            Ok(info)
+        })
+    }
+
+    fn install(&self, progress: Arc<dyn Fn(u64, Option<u64>) + Send + Sync>) -> BoxFuture<anyhow::Result<()>> {
+        let handle = self.handle.clone();
+        let pending = self.pending.lock().unwrap().take();
+        Box::pin(async move {
+            let update = match pending {
+                Some(u) => u,
+                None => handle.updater()?.check().await?.ok_or_else(|| anyhow::anyhow!("no update available"))?,
+            };
+            let mut received = 0u64;
+            update
+                .download_and_install(
+                    |chunk, total| {
+                        received += chunk as u64;
+                        progress(received, total);
+                    },
+                    || {},
+                )
+                .await?;
+            // Windows: the installer has already taken over; elsewhere, start the new version.
+            handle.restart();
+        })
+    }
+}
 
 /// Preferred port: fixed, so the page's settings kept in the browser storage stay.
 const PORT: u16 = 8788;
@@ -26,8 +78,8 @@ fn prepare() -> anyhow::Result<()> {
     std::fs::create_dir_all(&dir)?;
     std::env::set_current_dir(&dir)?;
     if !std::path::Path::new("commands.toml").exists() {
-        // French until the setup asks; switching language swaps untouched default workflows.
-        std::fs::write("commands.toml", sc_jarvis::i18n::Lang::Fr.default_config())?;
+        // English until the setup's first step asks; switching swaps untouched default workflows.
+        std::fs::write("commands.toml", sc_jarvis::i18n::Lang::En.default_config())?;
     }
     Ok(())
 }
@@ -43,7 +95,9 @@ fn main() {
     let setup_error = prepare().err().map(|e| format!("{e:#}"));
 
     tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(move |app| {
+            let updater = Arc::new(GithubUpdater { handle: app.handle().clone(), pending: Default::default() });
             let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title("SC Jarvis")
                 .inner_size(1440.0, 920.0)
@@ -64,6 +118,7 @@ fn main() {
                 // Live when a passphrase is set (Réglages > Connexion au jeu); the game may
                 // start later, the connection keeps trying.
                 live: sc_jarvis::env_passphrase().is_some(),
+                updater: Some(updater),
                 port: free_port(),
                 connect_wait: Duration::from_secs(2),
                 ..Args::default()

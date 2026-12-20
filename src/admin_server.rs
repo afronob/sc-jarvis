@@ -103,6 +103,8 @@ struct App {
     labels: RwLock<HashMap<String, crate::game_labels::Label>>,
     label_source: RwLock<LabelSource>,
     toggle_fullscreen: Option<Arc<dyn Fn() + Send + Sync>>,
+    updater: Option<Arc<dyn Updater>>,
+    update: std::sync::Mutex<UpdateState>,
     /// The game or mock connection, when started with --mock or --live.
     /// Replaced when the page connects to the game (first-run setup).
     game: RwLock<Option<Arc<Game>>>,
@@ -128,6 +130,8 @@ pub struct Args {
     pub connect_wait: Duration,
     /// The desktop app's window: F11 in the page toggles its full screen through this.
     pub toggle_fullscreen: Option<Arc<dyn Fn() + Send + Sync>>,
+    /// The desktop app's self-update (signed releases on GitHub); `None` for jarvis-admin.
+    pub updater: Option<Arc<dyn Updater>>,
 }
 
 impl Default for Args {
@@ -141,6 +145,7 @@ impl Default for Args {
             port: 8787,
             connect_wait: Duration::from_secs(10),
             toggle_fullscreen: None,
+            updater: None,
         }
     }
 }
@@ -202,6 +207,8 @@ pub async fn serve(args: Args, ready: Option<tokio::sync::oneshot::Sender<std::n
         labels: RwLock::new(HashMap::new()),
         label_source: RwLock::new(LabelSource::default()),
         toggle_fullscreen: args.toggle_fullscreen.clone(),
+        updater: args.updater.clone(),
+        update: Default::default(),
         game,
         journal,
         jarvis,
@@ -240,6 +247,9 @@ pub async fn serve(args: Args, ready: Option<tokio::sync::oneshot::Sender<std::n
         .route("/api/game", get(game_info))
         .route("/api/signals", get(signals))
         .route("/api/window/fullscreen", post(fullscreen))
+        .route("/api/update", get(update_state))
+        .route("/api/update/check", post(update_check))
+        .route("/api/update/install", post(update_install))
         .route("/api/game/connect", post(connect_game))
         .route("/api/components", get(|| async { Json(crate::components::list()) }))
         .route("/api/components/{id}/install", post(install_component))
@@ -324,6 +334,103 @@ async fn same_origin(req: axum::extract::Request, next: axum::middleware::Next) 
 #[derive(Deserialize)]
 struct PassphraseBody {
     passphrase: String,
+}
+
+pub type BoxFuture<T> = std::pin::Pin<Box<dyn std::future::Future<Output = T> + Send>>;
+
+/// A newer release than the running app.
+#[derive(Clone, Debug, Serialize)]
+pub struct UpdateInfo {
+    pub version: String,
+    pub current: String,
+    pub notes: Option<String>,
+    pub date: Option<String>,
+}
+
+/// The desktop app's updater: the release's signature is checked before installing.
+pub trait Updater: Send + Sync {
+    fn check(&self) -> BoxFuture<anyhow::Result<Option<UpdateInfo>>>;
+    /// Downloads, checks and installs the update, then restarts the app.
+    /// `progress(received, total)` follows the download.
+    fn install(&self, progress: Arc<dyn Fn(u64, Option<u64>) + Send + Sync>) -> BoxFuture<anyhow::Result<()>>;
+}
+
+#[derive(Clone, Default, Serialize)]
+struct UpdateState {
+    /// False outside the desktop app: nothing to update.
+    enabled: bool,
+    checked: bool,
+    checking: bool,
+    available: Option<UpdateInfo>,
+    installing: bool,
+    received: u64,
+    total: Option<u64>,
+    error: Option<String>,
+}
+
+fn update_snapshot(app: &App) -> UpdateState {
+    UpdateState { enabled: app.updater.is_some(), ..app.update.lock().unwrap().clone() }
+}
+
+async fn update_state(State(app): State<Arc<App>>) -> Json<UpdateState> {
+    Json(update_snapshot(&app))
+}
+
+async fn update_check(State(app): State<Arc<App>>) -> Result<Json<UpdateState>, ApiError> {
+    let Some(updater) = app.updater.clone() else {
+        return Err(ApiError(StatusCode::NOT_FOUND, crate::i18n::tr("mise à jour : seulement dans l'application", "updates: only in the desktop app").into()));
+    };
+    app.update.lock().unwrap().checking = true;
+    let found = updater.check().await;
+    {
+        let mut st = app.update.lock().unwrap();
+        st.checking = false;
+        st.checked = true;
+        match found {
+            Ok(info) => {
+                st.available = info;
+                st.error = None;
+            }
+            Err(e) => st.error = Some(format!("{e:#}")),
+        }
+    }
+    Ok(Json(update_snapshot(&app)))
+}
+
+async fn update_install(State(app): State<Arc<App>>) -> Result<StatusCode, ApiError> {
+    let Some(updater) = app.updater.clone() else {
+        return Err(ApiError(StatusCode::NOT_FOUND, crate::i18n::tr("mise à jour : seulement dans l'application", "updates: only in the desktop app").into()));
+    };
+    {
+        let mut st = app.update.lock().unwrap();
+        if st.installing {
+            return Ok(StatusCode::ACCEPTED);
+        }
+        if st.available.is_none() {
+            return Err(ApiError(StatusCode::CONFLICT, crate::i18n::tr("aucune mise à jour disponible", "no update available").into()));
+        }
+        *st = UpdateState { installing: true, checked: true, available: st.available.clone(), ..Default::default() };
+    }
+    let version = app.update.lock().unwrap().available.as_ref().map(|u| u.version.clone()).unwrap_or_default();
+    app.journal.log(Event::new("info").detail(format!("{} {version}", crate::i18n::tr("mise à jour vers", "updating to"))));
+    // Stop jarvis first: the installer replaces its files.
+    let _ = app.jarvis.stop().await;
+    let progress_app = app.clone();
+    let progress: Arc<dyn Fn(u64, Option<u64>) + Send + Sync> = Arc::new(move |received, total| {
+        let mut st = progress_app.update.lock().unwrap();
+        st.received = received;
+        st.total = total;
+    });
+    tokio::spawn(async move {
+        if let Err(e) = updater.install(progress).await {
+            let msg = format!("{e:#}");
+            app.journal.log(Event::new("info").detail(format!("{} {msg}", crate::i18n::tr("mise à jour impossible :", "update failed:"))));
+            let mut st = app.update.lock().unwrap();
+            st.installing = false;
+            st.error = Some(msg);
+        }
+    });
+    Ok(StatusCode::ACCEPTED)
 }
 
 /// F11 in the desktop app. 404 in a browser, where the page uses the browser's own full screen.

@@ -1,6 +1,9 @@
 # Builds the Windows installers (NSIS .exe and .msi) and publishes them as a GitHub release
 # when a version tag is pushed: git tag v0.2.0 && git push origin v0.2.0
 # The tag must match the version in app/Cargo.toml.
+# The installers are signed for the in-app updater: the repository secret
+# TAURI_SIGNING_PRIVATE_KEY holds the private key matching the public key in
+# app/tauri.conf.json, and the release carries latest.json, which the app reads.
 name: Release
 
 on:
@@ -20,6 +23,11 @@ jobs:
         run: |
           $version = (Select-String -Path app/Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
           if ("v$version" -ne "${{ github.ref_name }}") { throw "tag ${{ github.ref_name }} != app/Cargo.toml version $version" }
+      - name: Signing key present
+        shell: pwsh
+        env:
+          KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: if (-not $env:KEY) { throw "secret TAURI_SIGNING_PRIVATE_KEY missing: the updater needs signed installers" }
       - uses: dtolnay/rust-toolchain@stable
       - uses: arduino/setup-protoc@v3
         with:
@@ -32,14 +40,18 @@ jobs:
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           projectPath: app
           tauriScript: npx --yes @tauri-apps/cli@2
           tagName: ${{ github.ref_name }}
           releaseName: SC Jarvis ${{ github.ref_name }}
+          includeUpdaterJson: true
           releaseBody: |
-            Installeur Windows de SC Jarvis. Au premier lancement, Réglages > Composants vocaux
-            télécharge le modèle de reconnaissance, Piper et une voix depuis leurs sources officielles.
-            Projet de fan non officiel, non affilié à Cloud Imperium Games.
+            Windows installer for SC Jarvis (English / français). The first-run setup downloads the
+            speech model, Piper and a voice from their official sources. Installed copies update
+            themselves from this page (signed releases).
+            Unofficial fan project, not affiliated with Cloud Imperium Games.
           releaseDraft: false
           prerelease: false

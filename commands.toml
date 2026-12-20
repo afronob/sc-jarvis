@@ -1,0 +1,27 @@
+# Voice commands: each phrase the player says maps to one game action.
+#
+# - Phrases are lowercase French words that the Vosk model knows. At startup, Vosk
+#   logs "Ignoring word missing in vocabulary" for any word it can't recognise.
+# - `action` must be an id from `list-actions` (the game's allowlist).
+# - `hold_ms` (optional) holds the action; only for actions listed as holdable.
+#
+# The ids below match the mock. Replace them with the real ids from the game.
+
+# Minimum average word confidence (0..1) to accept a phrase.
+min_confidence = 0.6
+
+[[command]]
+phrases = ["train d'atterrissage", "sortir le train", "rentrer le train"]
+action = "v_toggle_landing_system"
+
+[[command]]
+phrases = ["ping", "ping radar", "scan"]
+action = "v_invoke_ping"
+
+[[command]]
+phrases = ["mode quantique", "quantique"]
+action = "v_toggle_quantum_mode"
+
+[[command]]
+phrases = ["boucliers avant", "bouclier avant"]
+action = "v_shield_raise_level_forward"

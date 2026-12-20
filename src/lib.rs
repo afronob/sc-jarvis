@@ -94,6 +94,60 @@ fn env_file_value(text: &str, key: &str) -> Option<String> {
     })
 }
 
+/// Where the passphrase comes from: `"environment"` (wins), `"file"` (`.env`) or `None`.
+pub fn passphrase_source() -> Option<&'static str> {
+    if std::env::var(PASSPHRASE_ENV).is_ok_and(|v| !v.trim().is_empty()) {
+        Some("environment")
+    } else if std::fs::read_to_string(ENV_FILE).ok().and_then(|t| env_file_value(&t, PASSPHRASE_ENV)).is_some() {
+        Some("file")
+    } else {
+        None
+    }
+}
+
+/// Writes (or with `None` removes) the passphrase line of `.env`, keeping every other line.
+pub fn save_env_passphrase(value: Option<&str>) -> io::Result<()> {
+    let text = std::fs::read_to_string(ENV_FILE).unwrap_or_default();
+    let text = with_env_value(&text, PASSPHRASE_ENV, value).map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e))?;
+    let tmp = format!("{ENV_FILE}.tmp");
+    std::fs::write(&tmp, text)?;
+    std::fs::rename(&tmp, ENV_FILE)
+}
+
+/// `.env` text with `key` set to `value` (or removed), other lines kept as they are.
+fn with_env_value(text: &str, key: &str, value: Option<&str>) -> Result<String, &'static str> {
+    let mut lines: Vec<String> = text
+        .lines()
+        .filter(|line| {
+            let l = line.trim();
+            let l = l.strip_prefix("export ").unwrap_or(l);
+            l.starts_with('#') || l.split_once('=').is_none_or(|(k, _)| k.trim() != key)
+        })
+        .map(str::to_owned)
+        .collect();
+    if let Some(v) = value.map(str::trim).filter(|v| !v.is_empty()) {
+        if v.contains(['\n', '\r']) {
+            return Err("la passphrase tient sur une seule ligne");
+        }
+        let quoted = if v.contains([' ', '#', '\'', '"']) {
+            if v.contains('"') {
+                if v.contains('\'') {
+                    return Err("la passphrase ne peut pas contenir à la fois ' et \"");
+                }
+                format!("'{v}'")
+            } else {
+                format!("\"{v}\"")
+            }
+        } else {
+            v.to_owned()
+        };
+        lines.push(format!("{key}={quoted}"));
+    }
+    let mut out = lines.join("\n");
+    out.push('\n');
+    Ok(out)
+}
+
 fn read_passphrase() -> io::Result<String> {
     if let Some(value) = env_passphrase() {
         return Ok(value);
@@ -107,7 +161,22 @@ fn read_passphrase() -> io::Result<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::env_file_value;
+    use super::{env_file_value, with_env_value};
+
+    #[test]
+    fn writes_the_env_file_value() {
+        let text = "# comment\nOTHER=1\nexport SC_TELEMETRY_PASSPHRASE=old\n";
+        let new = with_env_value(text, "SC_TELEMETRY_PASSPHRASE", Some(" new-pass ")).unwrap();
+        assert_eq!(new, "# comment\nOTHER=1\nSC_TELEMETRY_PASSPHRASE=new-pass\n");
+        assert_eq!(env_file_value(&new, "SC_TELEMETRY_PASSPHRASE").as_deref(), Some("new-pass"));
+        for v in ["two words", "with#hash", "it's", "say \"hi\""] {
+            let t = with_env_value("", "K", Some(v)).unwrap();
+            assert_eq!(env_file_value(&t, "K").as_deref(), Some(v), "{t}");
+        }
+        assert_eq!(with_env_value(text, "SC_TELEMETRY_PASSPHRASE", None).unwrap(), "# comment\nOTHER=1\n");
+        assert!(with_env_value("", "K", Some("a\nb")).is_err());
+        assert!(with_env_value("", "K", Some("a'b\"c")).is_err());
+    }
 
     #[test]
     fn reads_the_env_file() {

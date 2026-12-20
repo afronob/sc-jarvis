@@ -154,6 +154,8 @@ async fn main() -> Result<()> {
         .route("/api/jarvis/stop", post(jarvis_stop))
         .route("/api/jarvis/restart", post(jarvis_restart))
         .route("/api/jarvis/say", post(jarvis_say))
+        .route("/api/passphrase", put(set_passphrase).delete(clear_passphrase))
+        .layer(axum::middleware::from_fn(same_origin))
         .with_state(app);
 
     let addr = std::net::SocketAddr::from(([127, 0, 0, 1], args.port));
@@ -210,6 +212,39 @@ impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         (self.0, Json(serde_json::json!({ "error": self.1 }))).into_response()
     }
+}
+
+/// Refuses requests sent by another site open in the browser: only this page may change things.
+async fn same_origin(req: axum::extract::Request, next: axum::middleware::Next) -> Response {
+    let host = req.headers().get(axum::http::header::HOST).and_then(|h| h.to_str().ok()).unwrap_or("").to_owned();
+    let origin = req.headers().get(axum::http::header::ORIGIN).and_then(|h| h.to_str().ok());
+    let foreign = origin.is_some_and(|o| o != format!("http://{host}"));
+    let local = host.starts_with("127.0.0.1:") || host.starts_with("localhost:");
+    if foreign || !local {
+        return ApiError(StatusCode::FORBIDDEN, "requête refusée : elle ne vient pas de la page d'admin".into()).into_response();
+    }
+    next.run(req).await
+}
+
+#[derive(Deserialize)]
+struct PassphraseBody {
+    passphrase: String,
+}
+
+/// Saves the game passphrase to .env. The value is never sent back nor logged.
+async fn set_passphrase(State(app): State<Arc<App>>, Json(body): Json<PassphraseBody>) -> Result<Json<Status>, ApiError> {
+    if body.passphrase.trim().is_empty() {
+        return Err(ApiError(StatusCode::BAD_REQUEST, "passphrase vide".into()));
+    }
+    sc_jarvis::save_env_passphrase(Some(&body.passphrase)).map_err(|e| bad(e.into()))?;
+    app.journal.log(Event::new("info").detail("passphrase du jeu enregistrée dans .env (redémarrer jarvis pour l'appliquer)"));
+    Ok(Json(app.jarvis.status().await))
+}
+
+async fn clear_passphrase(State(app): State<Arc<App>>) -> Result<Json<Status>, ApiError> {
+    sc_jarvis::save_env_passphrase(None).map_err(|e| bad(e.into()))?;
+    app.journal.log(Event::new("info").detail("passphrase du jeu retirée de .env"));
+    Ok(Json(app.jarvis.status().await))
 }
 
 fn bad(e: anyhow::Error) -> ApiError {

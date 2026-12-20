@@ -5,205 +5,313 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>sc-jarvis · commandes</title>
 <style>
+  /* Cockpit HUD theme: one dark palette (the mood fixes it), Windows fonts only, no CDN. */
   :root {
-    --bg: #f6f7f9; --panel: #fff; --ink: #1d2430; --muted: #6b7380; --line: #dde1e7;
-    --accent: #2563eb; --accent-ink: #fff; --warn: #b45309; --warn-bg: #fef3c7;
-    --err: #b91c1c; --err-bg: #fee2e2; --ok: #047857; --ok-bg: #d1fae5; --chip: #eef2ff;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #12151b; --panel: #1b2029; --ink: #e6e9ee; --muted: #9aa3b0; --line: #2c3340;
-      --accent: #3b82f6; --warn: #fbbf24; --warn-bg: #3a2e12; --err: #f87171; --err-bg: #3b1717;
-      --ok: #34d399; --ok-bg: #11332a; --chip: #263048;
-    }
+    color-scheme: dark;
+    --bg: #05090d; --bg2: #08111a; --panel: #0b151e; --panel2: #0f1c27; --ink: #d6e4ec; --muted: #7890a0;
+    --line: #18293a; --line-hi: #24425a; --accent: #3ee0ff; --accent-ink: #021016; --glow: #3ee0ff55;
+    --warn: #ffb648; --warn-bg: #2b1e08; --err: #ff5d6e; --err-bg: #2c0d13; --ok: #3cf0a4; --ok-bg: #0a2a1f;
+    --chip: #112230; --head: "Bahnschrift", "DIN Alternate", "Segoe UI Variable Display", system-ui, sans-serif;
+    --mono: "Cascadia Mono", "Cascadia Code", Consolas, ui-monospace, monospace;
+    /* Corner ticks of a HUD frame, drawn as 8 thin gradients. */
+    --tick: var(--line-hi);
+    --corners:
+      linear-gradient(var(--tick), var(--tick)) top left / 14px 1px no-repeat,
+      linear-gradient(var(--tick), var(--tick)) top left / 1px 14px no-repeat,
+      linear-gradient(var(--tick), var(--tick)) top right / 14px 1px no-repeat,
+      linear-gradient(var(--tick), var(--tick)) top right / 1px 14px no-repeat,
+      linear-gradient(var(--tick), var(--tick)) bottom left / 14px 1px no-repeat,
+      linear-gradient(var(--tick), var(--tick)) bottom left / 1px 14px no-repeat,
+      linear-gradient(var(--tick), var(--tick)) bottom right / 14px 1px no-repeat,
+      linear-gradient(var(--tick), var(--tick)) bottom right / 1px 14px no-repeat;
   }
   * { box-sizing: border-box; }
-  body { margin: 0; font: 14px/1.45 system-ui, sans-serif; background: var(--bg); color: var(--ink); }
+  html { background: var(--bg); }
+  body {
+    margin: 0; font: 14px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; color: var(--ink); min-height: 100vh;
+    background:
+      radial-gradient(ellipse 80% 50% at 50% -10%, #0e3346aa, transparent 70%),
+      linear-gradient(#ffffff05 1px, transparent 1px) 0 0 / 100% 48px,
+      linear-gradient(90deg, #ffffff05 1px, transparent 1px) 0 0 / 48px 100%,
+      var(--bg);
+    background-attachment: fixed;
+  }
+  ::selection { background: #3ee0ff44; }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-thumb { background: var(--line-hi); border: 3px solid transparent; background-clip: padding-box; border-radius: 6px; }
+  ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+
   header {
     position: sticky; top: 0; z-index: 5; display: flex; gap: 12px; align-items: center; flex-wrap: wrap;
-    padding: 10px 20px; background: var(--panel); border-bottom: 1px solid var(--line);
+    padding: 10px 24px; background: #05090dd9; backdrop-filter: blur(8px); border-bottom: 1px solid var(--line);
   }
-  header h1 { font-size: 16px; margin: 0 8px 0 0; }
-  .badge { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--chip); }
-  .badge.game { background: var(--ok-bg); color: var(--ok); }
-  .badge.offline { background: var(--warn-bg); color: var(--warn); }
-  .path { color: var(--muted); font-size: 12px; font-family: ui-monospace, monospace; }
+  header h1 { display: flex; align-items: center; gap: 10px; margin: 0 10px 0 0; font: 600 20px/1 var(--head); letter-spacing: .18em; }
+  header h1 svg { width: 30px; height: 30px; flex: none; }
+  header h1 small { font: 400 12px var(--head); letter-spacing: .08em; color: var(--muted); }
+  .badge {
+    font: 12px/1 var(--head); letter-spacing: .04em; padding: 5px 10px; border: 1px solid var(--line-hi);
+    border-radius: 2px; background: var(--chip); color: var(--ink);
+  }
+  .badge.game { background: var(--ok-bg); color: var(--ok); border-color: #3cf0a455; }
+  .badge.offline { background: var(--warn-bg); color: var(--warn); border-color: #ffb64855; }
+  .path { color: var(--muted); font: 12px var(--mono); }
   .spacer { flex: 1; }
-  main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; padding: 20px; }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 20px; padding: 20px 24px; }
   @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
-  button, input, select { font: inherit; color: inherit; }
+
+  button, input, select, textarea { font: inherit; color: inherit; }
   button {
-    border: 1px solid var(--line); background: var(--panel); border-radius: 6px; padding: 5px 10px; cursor: pointer;
+    border: 1px solid var(--line-hi); background: var(--panel2); border-radius: 2px; padding: 6px 12px; cursor: pointer;
+    transition: border-color .15s, color .15s, box-shadow .15s, background .15s;
   }
-  button:hover:not(:disabled) { border-color: var(--accent); }
-  button:disabled { opacity: .45; cursor: default; }
-  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
-  button.danger:hover { border-color: var(--err); color: var(--err); }
-  button.icon { padding: 2px 7px; }
-  input[type=text], input[type=number], input[type=search] {
-    border: 1px solid var(--line); background: var(--bg); border-radius: 6px; padding: 5px 8px; min-width: 0;
+  button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); box-shadow: 0 0 12px -4px var(--glow); }
+  button:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  button:disabled { opacity: .4; cursor: default; }
+  button.primary {
+    background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font: 600 14px var(--head); letter-spacing: .06em;
+    box-shadow: 0 0 18px -6px var(--accent);
   }
-  input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
-  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+  button.primary:hover:not(:disabled) { color: var(--accent-ink); box-shadow: 0 0 22px -2px var(--glow); }
+  button.danger:hover:not(:disabled) { border-color: var(--err); color: var(--err); box-shadow: 0 0 12px -4px #ff5d6e66; }
+  button.icon { padding: 2px 8px; }
+  input[type=text], input[type=number], input[type=search], input[type=password], select, textarea {
+    border: 1px solid var(--line-hi); background: #03070bcc; border-radius: 2px; padding: 6px 9px; min-width: 0;
+  }
+  input::placeholder, textarea::placeholder { color: #57707f; }
+  input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), 0 0 14px -4px var(--glow); }
+  input[type=checkbox], input[type=range] { accent-color: var(--accent); }
+  select { padding: 5px 7px; }
+  select option { background: var(--panel); }
+
+  .panel {
+    position: relative; padding: 16px; border: 1px solid var(--line); border-radius: 2px;
+    background: var(--corners), linear-gradient(180deg, var(--panel2), var(--panel) 120px);
+  }
   .toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
   .toolbar input[type=search] { flex: 1; min-width: 180px; }
-  .group { margin-bottom: 14px; }
+  .group { margin-bottom: 16px; }
   .group-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
-  .group-head code { font-size: 13px; font-weight: 600; }
+  .group-head code { font: 600 13px var(--mono); color: var(--accent); }
   .group-head .cat { color: var(--muted); font-size: 12px; }
-  .cmd { border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin-bottom: 8px; background: var(--bg); }
+  .cmd { border: 1px solid var(--line); border-left: 2px solid var(--line-hi); border-radius: 2px; padding: 10px 12px; margin-bottom: 8px; background: #060c12b3; }
+  .cmd:hover { border-left-color: var(--accent); }
   .cmd-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .cmd-row label { color: var(--muted); font-size: 12px; }
-  .cmd-row .action { flex: 1; min-width: 220px; font-family: ui-monospace, monospace; }
+  .cmd-row .action { flex: 1; min-width: 220px; font-family: var(--mono); }
   .action-combo { position: relative; flex: 1; min-width: 220px; }
-  .action-combo input { width: 100%; font-family: ui-monospace, monospace; }
+  .action-combo input { width: 100%; font-family: var(--mono); }
   .combo-list {
-    position: absolute; z-index: 20; left: 0; right: 0; top: 100%; margin-top: 2px; max-height: 320px; overflow: auto;
-    background: var(--panel); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 6px 20px #0003;
+    position: absolute; z-index: 20; left: 0; right: 0; top: 100%; margin-top: 3px; max-height: 320px; overflow: auto;
+    background: #071019f2; border: 1px solid var(--accent); border-radius: 2px; box-shadow: 0 10px 30px #000a, 0 0 20px -8px var(--glow);
   }
-  .combo-cat { padding: 6px 10px 2px; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
-  .combo-opt { padding: 4px 10px 4px 16px; cursor: pointer; font: 12px ui-monospace, monospace; }
-  .combo-opt.active { background: var(--chip); }
+  .combo-cat { padding: 8px 10px 2px; font: 11px var(--head); color: var(--muted); text-transform: uppercase; letter-spacing: .1em; }
+  .combo-opt { padding: 4px 10px 4px 16px; cursor: pointer; font: 12px var(--mono); }
+  .combo-opt.active { background: #3ee0ff1f; color: var(--accent); box-shadow: inset 2px 0 var(--accent); }
   .combo-opt.cur { font-weight: 700; }
-  .combo-opt.custom { font-family: system-ui, sans-serif; color: var(--accent); }
+  .combo-opt.custom { font-family: inherit; color: var(--accent); }
   .cmd-row .hold { width: 90px; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; align-items: center; }
-  .chip { display: inline-flex; align-items: center; gap: 4px; background: var(--chip); border-radius: 999px; padding: 2px 4px 2px 10px; }
-  .chip.dup { background: var(--err-bg); color: var(--err); }
-  .chip button { border: 0; background: transparent; padding: 0 5px; line-height: 1; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 4px; background: #3ee0ff14; border: 1px solid #3ee0ff40; color: #bff3ff;
+    border-radius: 2px; padding: 2px 4px 2px 10px;
+  }
+  .chip.dup { background: var(--err-bg); color: var(--err); border-color: #ff5d6e66; }
+  .chip button { border: 0; background: transparent; padding: 0 5px; line-height: 1; box-shadow: none; }
   .chips input { flex: 1; min-width: 180px; }
   .msgs { margin-top: 6px; font-size: 12px; }
   .msg.warn { color: var(--warn); }
   .msg.err { color: var(--err); }
-  .side h2 { font-size: 14px; margin: 0 0 10px; }
-  .side section + section { margin-top: 16px; }
+  .side h2, .console h2, .wf-insp h2 { font: 600 13px var(--head); letter-spacing: .14em; text-transform: uppercase; margin: 0 0 10px; color: var(--accent); }
+  .side section + section { margin-top: 20px; }
   .actions-list { max-height: 55vh; overflow: auto; border-top: 1px solid var(--line); }
-  .actions-list .cat { color: var(--muted); font-size: 11px; text-transform: uppercase; margin: 10px 0 4px; letter-spacing: .04em; }
-  .act { display: flex; align-items: center; gap: 6px; padding: 3px 0; font-family: ui-monospace, monospace; font-size: 12px; }
+  .actions-list .cat { color: var(--muted); font: 11px var(--head); text-transform: uppercase; margin: 12px 0 4px; letter-spacing: .1em; }
+  .act { display: flex; align-items: center; gap: 6px; padding: 3px 4px; font: 12px var(--mono); border-radius: 2px; }
+  .act:hover { background: #3ee0ff0f; }
   .act span.name { flex: 1; overflow: hidden; text-overflow: ellipsis; }
-  .act .n { font-family: system-ui; color: var(--muted); }
+  .act .n { font-family: inherit; color: var(--muted); }
   .test-out { margin-top: 8px; font-size: 13px; min-height: 1.4em; }
-  .empty { color: var(--muted); padding: 20px; text-align: center; }
+  .empty { color: var(--muted); padding: 32px 20px; text-align: center; }
   details.more { margin-top: 8px; }
   details.more > summary { cursor: pointer; color: var(--muted); font-size: 12px; user-select: none; }
   details.more > summary b { color: var(--ink); font-weight: 500; }
   .when { display: flex; gap: 10px; flex-wrap: wrap; margin: 8px 0; }
   .when label { display: flex; flex-direction: column; font-size: 11px; color: var(--muted); gap: 2px; }
-  select { border: 1px solid var(--line); background: var(--bg); border-radius: 6px; padding: 4px 6px; }
-  .replies { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .replies { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
   @media (max-width: 700px) { .replies { grid-template-columns: 1fr; } }
-  .replies label { font-size: 11px; color: var(--muted); display: flex; flex-direction: column; gap: 2px; }
-  textarea {
-    font: inherit; color: inherit; border: 1px solid var(--line); background: var(--bg); border-radius: 6px;
-    padding: 5px 8px; resize: vertical; min-height: 54px;
-  }
-  .hint { font-size: 11px; color: var(--muted); margin-top: 4px; }
-  .console { margin: 0 20px 20px; }
+  .replies label { font-size: 11px; color: var(--muted); display: flex; flex-direction: column; gap: 3px; }
+  textarea { resize: vertical; min-height: 54px; }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 4px; }
+
+  .console { margin: 0 24px 24px; }
   .console .toolbar { margin-bottom: 8px; }
-  .console h2 { font-size: 14px; margin: 0; }
+  .console h2 { margin: 0; }
   .console label { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 4px; }
   .log {
-    height: 280px; overflow: auto; background: var(--bg); border: 1px solid var(--line); border-radius: 8px;
-    padding: 6px 10px; font: 12px/1.5 ui-monospace, monospace;
+    height: 280px; overflow: auto; border: 1px solid var(--line); border-radius: 2px; padding: 8px 12px; font: 12.5px/1.55 var(--mono);
+    background: repeating-linear-gradient(#ffffff03 0 1px, transparent 1px 3px), #020508;
   }
-  .log .line { display: flex; gap: 8px; padding: 1px 0; }
-  .log .t { color: var(--muted); flex: none; }
+  .log .line { display: flex; gap: 10px; padding: 1px 0; }
+  .log .t { color: #4d6575; flex: none; }
   .log .k { flex: none; width: 74px; font-weight: 600; }
   .log .body { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   .log .say { display: block; color: var(--accent); }
   .k.ok { color: var(--ok); } .k.failed { color: var(--err); } .k.skipped, .k.low { color: var(--warn); }
   .k.state, .k.info, .k.start, .k.unknown, .k.dry, .k.test { color: var(--muted); }
+
   .jbar {
-    display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 8px 20px;
-    background: var(--panel); border-bottom: 1px solid var(--line); position: sticky; top: 49px; z-index: 4;
+    display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 9px 24px; position: sticky; top: var(--hh, 52px); z-index: 4;
+    background: linear-gradient(90deg, #0a1924f2, #071018f2); border-bottom: 1px solid var(--line); backdrop-filter: blur(8px);
   }
-  .jbar b { margin-right: 4px; }
-  .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--muted); flex: none; }
-  .jbar.on .dot { background: #22c55e; box-shadow: 0 0 0 3px #22c55e40, 0 0 10px #22c55e; animation: glow 2s ease-in-out infinite; }
-  @keyframes glow { 50% { box-shadow: 0 0 0 5px #22c55e30, 0 0 16px #22c55e; } }
-  button.go { background: var(--panel); }
-  .jbar.on button.go { background: #16a34a; border-color: #16a34a; color: #fff; opacity: 1; cursor: default; }
-  .jbar.starting button.go { background: #ca8a04; border-color: #ca8a04; color: #fff; }
+  .jbar b { margin-right: 4px; font: 600 14px var(--head); letter-spacing: .16em; }
+  .dot { width: 14px; height: 14px; border-radius: 50%; flex: none; border: 2px solid var(--muted); background: transparent; }
+  .jbar.on .dot { border-color: var(--ok); background: radial-gradient(circle, var(--ok) 35%, transparent 40%); box-shadow: 0 0 10px var(--ok); animation: glow 2s ease-in-out infinite; }
+  .jbar.starting .dot { border-color: var(--warn); }
+  @keyframes glow { 50% { box-shadow: 0 0 18px var(--ok), 0 0 0 4px #3cf0a422; } }
+  .jbar.on button.go { background: var(--ok-bg); border-color: var(--ok); color: var(--ok); opacity: 1; cursor: default; }
+  .jbar.starting button.go { background: var(--warn-bg); border-color: var(--warn); color: var(--warn); }
   button.pulse { border-color: var(--warn); color: var(--warn); animation: glow-warn 1.2s ease-in-out infinite; }
-  @keyframes glow-warn { 50% { box-shadow: 0 0 0 3px #f59e0b55; } }
-  #j-info { color: var(--muted); font-size: 12px; }
+  @keyframes glow-warn { 50% { box-shadow: 0 0 14px -2px #ffb64899; } }
+  #j-info { color: var(--muted); font: 12px var(--mono); }
   #j-say { flex: 1; min-width: 220px; }
+
   .voice { display: flex; flex-wrap: wrap; gap: 12px 18px; align-items: flex-end; margin-top: 10px; }
   .voice label { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--muted); }
-  .voice label.inline { flex-direction: row; align-items: center; gap: 5px; font-size: 13px; color: var(--ink); }
+  .voice label.inline { flex-direction: row; align-items: center; gap: 6px; font-size: 13px; color: var(--ink); }
   .voice input[type=range] { width: 140px; }
   .voice .test { display: flex; gap: 6px; flex: 1; min-width: 260px; }
   .voice .test input { flex: 1; }
   .replies label .lbl { display: flex; align-items: center; gap: 4px; }
   .replies label .lbl button { padding: 0 6px; font-size: 11px; }
-  .tabs { display: flex; gap: 4px; margin: -4px 0 12px; border-bottom: 1px solid var(--line); }
-  .tabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; padding: 6px 12px; color: var(--muted); }
-  .tabs button[aria-selected=true] { color: var(--ink); border-bottom-color: var(--accent); font-weight: 600; }
-  .settings + .settings { margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--line); }
-  .settings h2 { font-size: 15px; margin: 0 0 8px; display: flex; align-items: baseline; gap: 10px; }
-  .settings h2 .hint { font-weight: 400; margin: 0; }
+
+  .tabs { display: flex; gap: 2px; margin: -4px 0 16px; border-bottom: 1px solid var(--line); }
+  .tabs button {
+    border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; padding: 8px 16px;
+    color: var(--muted); font: 500 14px var(--head); letter-spacing: .12em; text-transform: uppercase; box-shadow: none;
+  }
+  .tabs button:hover:not(:disabled) { box-shadow: none; }
+  .tabs button[aria-selected=true] { color: var(--accent); border-bottom-color: var(--accent); background: linear-gradient(0deg, #3ee0ff1a, transparent 80%); }
+
+  .settings + .settings { margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--line); }
+  .settings h2 { font: 600 14px var(--head); letter-spacing: .12em; text-transform: uppercase; color: var(--accent); margin: 0 0 10px; display: flex; align-items: baseline; gap: 10px; }
+  .settings h2 .hint { font: 400 12px inherit; letter-spacing: 0; text-transform: none; margin: 0; color: var(--muted); }
   .settings > p.hint { margin: 0 0 8px; }
   .settings label.inline { display: flex; align-items: center; gap: 8px; }
-  .wf-list { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
-  .wf-item { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 6px 10px; min-width: 160px; max-width: 280px; }
-  .wf-item b { font-weight: 600; }
-  .wf-item[aria-current=true] { border-color: var(--accent); background: var(--chip); }
+
+  .wf-list { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+  .wf-item {
+    display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 8px 12px;
+    min-width: 170px; max-width: 280px; background: #060c12b3;
+  }
+  .wf-item b { font: 600 14px var(--head); letter-spacing: .04em; }
+  .wf-item[aria-current=true] { border-color: var(--accent); background: #3ee0ff14; box-shadow: inset 0 -2px var(--accent), 0 0 16px -6px var(--glow); }
+  .wf-item[aria-current=true] b { color: var(--accent); }
   .wf-item .sub { font-size: 11px; color: var(--muted); max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .wf-item .sub.err { color: var(--err); } .wf-item .sub.warn { color: var(--warn); }
   .wf-item.new { justify-content: center; align-items: center; border-style: dashed; color: var(--muted); }
+  .fl-wrap { overflow-x: auto; }
+  .fl-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .fl-table th {
+    text-align: left; font: 500 11px var(--head); letter-spacing: .12em; text-transform: uppercase; color: var(--muted);
+    padding: 8px 10px; border-bottom: 1px solid var(--line-hi);
+  }
+  .fl-table td { padding: 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .fl-table tr:hover td { background: #3ee0ff08; }
+  .fl-table tr.cur td:first-child { box-shadow: inset 2px 0 var(--accent); }
+  .fl-name button.link { border: 0; background: none; padding: 0; font: 600 15px var(--head); letter-spacing: .03em; color: var(--ink); text-align: left; box-shadow: none; }
+  .fl-name button.link:hover { color: var(--accent); box-shadow: none; }
+  .fl-phr .chip { margin: 0 4px 4px 0; padding: 1px 8px; font-size: 12px; }
+  .fl-act code { display: inline-block; margin: 0 6px 4px 0; padding: 1px 6px; font: 12px var(--mono); color: var(--accent); background: #3ee0ff0d; border: 1px solid var(--line); }
+  .fl-act code.unknown { color: var(--warn); border-color: #ffb64855; }
+  .fl-n { font: 14px var(--mono); color: var(--muted); text-align: center; }
+  .st { font: 600 11px var(--head); letter-spacing: .08em; text-transform: uppercase; padding: 3px 8px; border: 1px solid; white-space: nowrap; }
+  .st.ok { color: var(--ok); border-color: #3cf0a455; background: var(--ok-bg); }
+  .st.warn { color: var(--warn); border-color: #ffb64855; background: var(--warn-bg); cursor: help; }
+  .st.err { color: var(--err); border-color: #ff5d6e66; background: var(--err-bg); cursor: help; }
+  .fl-btn { white-space: nowrap; text-align: right; }
+  .fl-btn button { margin-left: 4px; font-size: 12px; padding: 4px 9px; }
+  button.armed, button.armed:hover:not(:disabled) {
+    background: var(--err); border-color: var(--err); color: #fff; box-shadow: 0 0 14px -2px #ff5d6e99;
+  }
+  .pass-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0; }
+  .pass-form input { flex: 1; min-width: 220px; max-width: 420px; }
+  #pass-state.ok { color: var(--ok); } #pass-state.warn { color: var(--warn); }
+  .legacy {
+    display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; margin: 0 0 14px; padding: 10px 14px;
+    border: 1px solid #ffb64855; border-left: 2px solid var(--warn); background: var(--warn-bg); color: #ffd9a3; font-size: 13px;
+  }
+  .legacy span { flex: 1; min-width: 240px; }
   .flows-hint { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 12px; font-size: 12px; color: var(--muted); }
   .flows-hint button { font-size: 12px; padding: 2px 8px; }
-  .wf-add { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin: 8px 0; }
-  .wf-body { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 12px; }
+  .wf-add { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin: 10px 0; }
+  .wf-add button { font-size: 12px; padding: 4px 10px; }
+  .wf-body { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 12px; }
   @media (max-width: 1150px) { .wf-body { grid-template-columns: 1fr; } }
   .wf-canvas {
-    height: max(560px, calc(100vh - 360px)); overflow: auto; border: 1px solid var(--line); border-radius: 8px; background-color: var(--bg);
-    background-image: radial-gradient(var(--line) 1px, transparent 1px); background-size: 20px 20px; background-attachment: local;
+    height: max(560px, calc(100vh - 360px)); overflow: auto; border: 1px solid var(--line); border-radius: 2px;
+    background:
+      linear-gradient(#3ee0ff0c 1px, transparent 1px) 0 0 / 20px 20px,
+      linear-gradient(90deg, #3ee0ff0c 1px, transparent 1px) 0 0 / 20px 20px,
+      linear-gradient(#3ee0ff14 1px, transparent 1px) 0 0 / 100px 100px,
+      linear-gradient(90deg, #3ee0ff14 1px, transparent 1px) 0 0 / 100px 100px,
+      radial-gradient(ellipse at 30% 20%, #0b2231, #03070b 70%);
+    background-attachment: local;
   }
   .wf-world { position: relative; }
-  .wf-world svg { position: absolute; left: 0; top: 0; pointer-events: none; }
-  .wf-edge { fill: none; stroke: var(--muted); stroke-width: 2; opacity: .6; }
-  .wf-edge.hot { stroke: var(--accent); opacity: 1; stroke-width: 2.5; }
+  .wf-world svg { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }
+  .wf-edge { fill: none; stroke: #4f7a92; stroke-width: 1.6; opacity: .75; }
+  .wf-edge.hot { stroke: var(--accent); opacity: 1; stroke-width: 2.2; filter: drop-shadow(0 0 4px var(--accent)); }
   .wf-node {
-    position: absolute; width: 180px; background: var(--panel); border: 1.5px solid var(--line); border-radius: 8px;
-    box-shadow: 0 1px 3px #0002; user-select: none; font-size: 12px; touch-action: none;
+    position: absolute; width: 180px; border: 1.5px solid var(--line-hi); border-radius: 3px; user-select: none; font-size: 12px; touch-action: none;
+    background: linear-gradient(180deg, #102030f2, #0a141df2); box-shadow: 0 8px 24px #000a;
   }
-  .wf-node.sel { border-color: var(--accent); box-shadow: 0 0 0 3px #3b82f640; }
-  .wf-node.bad { border-color: var(--err); }
-  .wf-node.dead { opacity: .55; border-style: dashed; }
-  .wf-node:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .wf-node.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), 0 0 24px -4px var(--glow), 0 8px 24px #000a; }
+  .wf-node.bad { border-color: var(--err); box-shadow: 0 0 18px -6px var(--err); }
+  .wf-node.dead { opacity: .5; border-style: dashed; }
+  .wf-node:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
   .wf-head {
     height: 25px; display: flex; align-items: center; gap: 6px; padding: 0 8px; cursor: grab; border-bottom: 1px solid var(--line);
-    font-size: 10px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase;
+    font: 600 11px var(--head); letter-spacing: .12em; text-transform: uppercase; background: #ffffff06;
   }
-  .wf-head .id { margin-left: auto; font: 10px ui-monospace, monospace; color: var(--muted); max-width: 80px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .wf-sum { height: 26px; line-height: 26px; padding: 0 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .wf-head.t-action { background: linear-gradient(90deg, #3ee0ff26, transparent); }
+  .wf-head.t-if, .wf-head.t-switch, .wf-head.t-wait, .wf-head.t-wait_state { background: linear-gradient(90deg, #ffb64826, transparent); }
+  .wf-head.t-say, .wf-head.t-reply { background: linear-gradient(90deg, #3cf0a426, transparent); }
+  .wf-head .id { margin-left: auto; font: 10px var(--mono); letter-spacing: 0; text-transform: none; color: var(--muted); max-width: 80px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .wf-sum { height: 26px; line-height: 26px; padding: 0 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #c7d8e2; }
   .wf-port { height: 20px; display: flex; align-items: center; justify-content: flex-end; padding: 0 14px 0 8px; color: var(--muted); font-size: 11px; position: relative; }
   .wf-port > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .wf-case { border: 1px solid var(--line); border-radius: 6px; padding: 2px 8px; margin: 0 0 8px; }
+  .wf-case { border: 1px solid var(--line); border-radius: 2px; padding: 2px 8px; margin: 0 0 8px; }
   .wf-case legend { font-size: 11px; color: var(--muted); display: flex; align-items: center; gap: 4px; }
   .wf-case legend button { padding: 0 6px; font-size: 11px; }
-  .wf-dot { position: absolute; width: 12px; height: 12px; border-radius: 50%; background: var(--panel); border: 2px solid var(--muted); right: -7px; top: 4px; cursor: crosshair; }
+  .wf-dot {
+    position: absolute; width: 12px; height: 12px; border-radius: 50%; background: var(--bg); border: 2px solid #4f7a92;
+    right: -7px; top: 4px; cursor: crosshair; transition: transform .1s;
+  }
+  .wf-dot:hover { transform: scale(1.3); border-color: var(--accent); }
   .wf-dot.in { left: -7px; right: auto; top: 7px; cursor: default; }
-  .wf-dot.on { border-color: var(--accent); background: var(--accent); }
-  .wf-start { position: absolute; top: -19px; left: 2px; font-size: 10px; font-weight: 700; color: var(--accent); }
-  .wf-insp h2 { font-size: 14px; margin: 0 0 10px; }
-  .wf-insp h3 { font-size: 12px; margin: 14px 0 6px; color: var(--muted); font-weight: 600; }
+  .wf-dot.on { border-color: var(--accent); background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+  .wf-start { position: absolute; top: -20px; left: 0; font: 600 11px var(--head); letter-spacing: .12em; color: var(--accent); text-shadow: 0 0 8px var(--glow); }
+  .wf-insp { padding: 12px; border: 1px solid var(--line); border-radius: 2px; background: var(--corners), #060c12cc; align-self: start; }
+  .wf-insp h3 { font: 600 11px var(--head); letter-spacing: .12em; text-transform: uppercase; margin: 16px 0 6px; color: var(--muted); }
   .wf-insp > label { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--muted); margin-bottom: 8px; }
   .wf-insp > label > input, .wf-insp > label > select, .wf-insp > label > textarea { width: 100%; }
   .wf-insp .when { margin-top: 0; }
   .t-if, .t-switch, .t-wait, .t-wait_state { color: var(--warn); } .t-action { color: var(--accent); } .t-say, .t-reply { color: var(--ok); }
+  .wf-insp h2.t-if, .wf-insp h2.t-switch, .wf-insp h2.t-wait, .wf-insp h2.t-wait_state { color: var(--warn); }
+  .wf-insp h2.t-say, .wf-insp h2.t-reply { color: var(--ok); }
+
   #toast {
-    position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); padding: 8px 14px; border-radius: 8px;
-    background: var(--ink); color: var(--bg); opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 80vw;
+    position: fixed; bottom: 22px; left: 50%; transform: translate(-50%, 8px); padding: 10px 16px; border-radius: 2px; max-width: 80vw;
+    background: #071019f2; color: var(--ink); border: 1px solid var(--accent); box-shadow: 0 0 24px -6px var(--glow), 0 10px 30px #000a;
+    opacity: 0; transition: opacity .2s, transform .2s; pointer-events: none; z-index: 50;
   }
-  #toast.show { opacity: 1; }
-  #toast.err { background: var(--err); color: #fff; }
+  #toast.show { opacity: 1; transform: translate(-50%, 0); }
+  #toast.err { border-color: var(--err); color: #ffd6db; box-shadow: 0 0 24px -6px var(--err), 0 10px 30px #000a; }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 </style>
 </head>
 <body>
 <header>
-  <h1>sc-jarvis · commandes</h1>
+  <h1><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="13" fill="none" stroke="#3ee0ff" stroke-width="1.5" stroke-dasharray="6 3" opacity=".7"/><circle cx="16" cy="16" r="8" fill="none" stroke="#3ee0ff" stroke-width="2"/><circle cx="16" cy="16" r="3" fill="#3ee0ff"/><path d="M16 1v5M16 26v5M1 16h5M26 16h5" stroke="#3ee0ff" stroke-width="1.5"/></svg>JARVIS <small>assistant de bord</small></h1>
   <span id="mode" class="badge"></span>
   <span id="path" class="path"></span>
   <span id="flight" class="badge" title="Dernier état de vol connu (journal de jarvis)" hidden></span>
@@ -236,11 +344,11 @@
   <div>
     <div class="panel">
       <div class="tabs" role="tablist">
-        <button role="tab" id="tab-btn-commands" aria-selected="true">Commandes</button>
-        <button role="tab" id="tab-btn-flows" aria-selected="false">Workflows</button>
+        <button role="tab" id="tab-btn-list" aria-selected="true">Workflows</button>
+        <button role="tab" id="tab-btn-flows" aria-selected="false">Éditeur</button>
         <button role="tab" id="tab-btn-settings" aria-selected="false">Réglages</button>
       </div>
-      <div id="tab-commands">
+      <div id="tab-commands" hidden><!-- legacy [[command]] list: no tab any more, kept for the old render code -->
       <div class="toolbar">
         <input id="filter" type="search" placeholder="Filtrer par phrase ou action…">
         <button id="add">+ Commande</button>
@@ -248,7 +356,31 @@
       <div id="flows-hint" class="flows-hint" hidden></div>
       <div id="list"></div>
       </div>
+      <div id="tab-list" hidden>
+        <div id="legacy" class="legacy" hidden></div>
+        <div class="toolbar">
+          <input id="fl-filter" type="search" placeholder="Chercher un workflow, une phrase ou une action…" aria-label="Chercher un workflow">
+          <button id="fl-new" class="primary">+ Workflow</button>
+          <button id="fl-import">Importer…</button>
+          <button id="fl-export-all">Exporter tout</button>
+        </div>
+        <div class="fl-wrap"><table class="fl-table" id="fl-table">
+          <thead><tr><th>Workflow</th><th>Phrases</th><th>Actions du jeu</th><th>Nœuds</th><th>État</th><th></th></tr></thead>
+          <tbody></tbody>
+        </table></div>
+        <div id="fl-empty" class="empty" hidden></div>
+      </div>
       <div id="tab-settings" hidden>
+        <section class="settings">
+          <h2>Connexion au jeu <span id="pass-state" class="hint"></span></h2>
+          <p class="hint">La passphrase de la télémétrie du jeu (Options &gt; Comms, FOIP, VR &amp; Head Tracking). Elle est enregistrée dans le fichier .env du projet, ignoré par git, et n'est jamais réaffichée ici.</p>
+          <form id="pass-form" class="pass-form" autocomplete="off">
+            <input id="pass-input" type="password" placeholder="nouvelle passphrase" aria-label="Passphrase du jeu" autocomplete="new-password">
+            <button id="pass-save" class="primary" type="submit">Enregistrer la passphrase</button>
+            <button id="pass-clear" class="danger" type="button">Effacer</button>
+          </form>
+          <div class="hint">S'applique au prochain démarrage de jarvis (Redémarrer). Le BO lancé en --live la relit à son prochain lancement.</div>
+        </section>
         <section class="settings">
           <h2>Voix de Jarvis <span id="voice-sum" class="hint"></span></h2>
           <div id="voice-box"></div>
@@ -412,6 +544,7 @@ async function api(method, url, body) {
 }
 
 function setDirty(v) {
+  if (v && wf.tab === "flows" && curFlow()) touchFlow(curFlow());
   state.dirty = v;
   $("#save").disabled = !v;
   $("#dirty").hidden = !v;
@@ -936,7 +1069,8 @@ const NODE_TYPES = {
 };
 const ID_BASE = { switch: "selon", if: "si", action: "action", wait: "pause", wait_state: "attente", say: "parler", reply: "reponse" };
 // sel: the node shown in the inspector; picked: every selected node (Maj/Ctrl+clic adds), for copy.
-const wf = { tab: sessionStorage.getItem("jarvis-tab") || "commands", cur: 0, sel: null, picked: new Set(), drag: null };
+// #commands, #flows or #settings in the address opens that tab.
+const wf = { tab: ["list", "flows", "settings"].find((t) => location.hash === "#" + t || sessionStorage.getItem("jarvis-tab") === t) || "list", cur: 0, sel: null, picked: new Set(), drag: null };
 function setSel(id) {
   wf.sel = id;
   wf.picked = new Set(id ? [id] : []);
@@ -1099,16 +1233,118 @@ function renderTabs() {
     b.onclick = () => openFlow(i);
     return b;
   }));
-  $("#tab-btn-commands").textContent = `Commandes (${state.table.command.length})`;
-  $("#tab-btn-flows").textContent = `Workflows (${state.table.flow.length})`;
-  for (const name of ["commands", "flows", "settings"]) {
+  renderLegacy();
+  $("#tab-btn-list").textContent = `Workflows (${state.table.flow.length})`;
+  const open = curFlow();
+  $("#tab-btn-flows").textContent = open ? `Éditeur · ${flowLabel(open, wf.cur)}` : "Éditeur";
+  $("#tab-commands").hidden = true;
+  if (wf.tab === "list") renderFlowTable();
+  for (const name of ["list", "flows", "settings"]) {
     $(`#tab-btn-${name}`).setAttribute("aria-selected", String(wf.tab === name));
     $(`#tab-${name}`).hidden = wf.tab !== name;
   }
   if (wf.tab === "flows") renderFlows();
 }
 
+/** Old [[command]] entries still in commands.toml: one click turns them all into workflows. */
+function renderLegacy() {
+  const box = $("#legacy");
+  const n = state.table.command.length;
+  box.hidden = !n;
+  if (!n) return;
+  const text = Object.assign(document.createElement("span"), {
+    textContent: `${n} ancienne${n > 1 ? "s" : ""} commande${n > 1 ? "s" : ""} (${state.table.command.map((c) => c.phrases[0] || c.action).join(", ")}) : jarvis ${n > 1 ? "les" : "la"} comprend toujours, mais ${n > 1 ? "elles ne se modifient" : "elle ne se modifie"} plus qu'en workflow.`,
+  });
+  const go = Object.assign(document.createElement("button"), { textContent: "Convertir en workflows", className: "primary" });
+  go.onclick = () => {
+    const first = state.table.flow.length;
+    for (const c of state.table.command) { const f = commandToFlow(c); state.table.flow.push(f); touchFlow(f); }
+    state.table.command = [];
+    wf.cur = first;
+    setSel(null);
+    setDirty(true);
+    render();
+    toast(`${n} commande${n > 1 ? "s" : ""} convertie${n > 1 ? "s" : ""} en workflow${n > 1 ? "s" : ""}. Enregistrez pour appliquer.`);
+  };
+  box.replaceChildren(text, go);
+}
+
+/** The Workflows tab: every workflow in one table, searchable. */
+function renderFlowTable() {
+  const actions = actionMap();
+  const uses = phraseUses();
+  const q = normalize($("#fl-filter").value);
+  const body = $("#fl-table tbody");
+  const rows = state.table.flow.map((f, i) => {
+    const acts = [...new Set(Object.values(f.nodes).filter((n) => n.type === "action" && n.action).map((n) => n.action))];
+    return { f, i, acts };
+  }).filter(({ f, i, acts }) => !q || normalize(flowLabel(f, i)).includes(q) || f.phrases.some((p) => p.includes(q)) || acts.some((a) => a.toLowerCase().includes(q)));
+  body.replaceChildren(...rows.map(({ f, i, acts }) => {
+    const tr = document.createElement("tr");
+    const probs = flowProblems(f, actions, uses);
+    const errs = probs.filter(([k]) => k === "err").length, warns = probs.length - errs;
+    tr.innerHTML = `<td class="fl-name"><button class="link"></button></td><td class="fl-phr"></td><td class="fl-act"></td><td class="fl-n"></td><td class="fl-st"></td><td class="fl-btn"></td>`;
+    const [name, phr, act, n, st, btn] = tr.children;
+    name.firstChild.textContent = flowLabel(f, i);
+    name.firstChild.onclick = () => openFlow(i);
+    if (i === wf.cur) tr.classList.add("cur");
+    phr.append(...(f.phrases.length ? f.phrases.map((p) => {
+      const c = Object.assign(document.createElement("span"), { className: "chip" + (uses.get(p) > 1 ? " dup" : ""), textContent: p });
+      return c;
+    }) : [Object.assign(document.createElement("span"), { className: "msg err", textContent: "aucune phrase" })]));
+    act.append(...acts.map((a) => Object.assign(document.createElement("code"), { textContent: a, className: actions.has(a) || !state.actions.length ? "" : "unknown", title: actions.has(a) || !state.actions.length ? "" : "Absente de la liste du jeu" })));
+    if (!acts.length) act.textContent = "—";
+    n.textContent = Object.keys(f.nodes).length;
+    st.innerHTML = errs ? `<span class="st err"></span>` : warns ? `<span class="st warn"></span>` : `<span class="st ok">OK</span>`;
+    if (errs || warns) {
+      st.firstChild.textContent = errs ? `${errs} erreur${errs > 1 ? "s" : ""}` : `${warns} avert.`;
+      st.firstChild.title = probs.map(([, m]) => m).join("\n");
+    }
+    const open = Object.assign(document.createElement("button"), { textContent: "Ouvrir" });
+    open.onclick = () => openFlow(i);
+    const exp = Object.assign(document.createElement("button"), { textContent: "Exporter", title: "Télécharger ce workflow en .toml" });
+    exp.onclick = () => exportFlows([f], `${slug(flowLabel(f, i))}.workflow.toml`);
+    const del = Object.assign(document.createElement("button"), { textContent: "✕", className: "danger icon", title: "Supprimer ce workflow" });
+    del.setAttribute("aria-label", `Supprimer ${flowLabel(f, i)}`);
+    armDelete(del, () => deleteFlow(i));
+    btn.append(open, exp, del);
+    return tr;
+  }));
+  const empty = $("#fl-empty");
+  empty.hidden = rows.length > 0;
+  $("#fl-table").hidden = !rows.length;
+  empty.textContent = state.table.flow.length ? "Aucun workflow ne correspond à la recherche." : "Aucun workflow. Créez-en un, ou importez un fichier .toml.";
+}
+
+/**
+ * Two-click delete, inside the page: the first click arms the button ("Confirmer ?"), a second
+ * one within 4 s deletes. No native confirm(), which Chrome can mute for good on a page.
+ */
+function armDelete(button, run) {
+  const label = button.textContent;
+  let timer = null;
+  const disarm = () => { clearTimeout(timer); timer = null; button.textContent = label; button.classList.remove("armed"); };
+  button.onclick = () => {
+    if (timer) { disarm(); run(); return; }
+    button.textContent = "Confirmer ?";
+    button.classList.add("armed");
+    timer = setTimeout(disarm, 4000);
+  };
+  button.onblur = () => { if (timer) disarm(); };
+}
+
+function deleteFlow(i) {
+  const [f] = state.table.flow.splice(i, 1);
+  if (!f) return;
+  if (wf.cur >= i && wf.cur > 0) wf.cur--;
+  setSel(null);
+  setDirty(true);
+  render();
+  toast(`Workflow « ${flowLabel(f, i)} » supprimé. Enregistrez pour appliquer (ou Recharger pour annuler).`);
+}
+
 function showTab(name) {
+  if (name === "commands") name = "list";
   wf.tab = name;
   sessionStorage.setItem("jarvis-tab", name);
   renderTabs();
@@ -1137,11 +1373,29 @@ function renderFlows() {
 }
 
 /** One card per workflow: name, phrases, and how many problems it has. */
+// Workflows created or changed lately, newest first, by name. Kept in this browser:
+// commands.toml has no dates.
+const RECENT_KEY = "jarvis-recent-flows";
+const recentNames = () => { try { return JSON.parse(localStorage.getItem(RECENT_KEY)) || []; } catch { return []; } };
+function touchFlow(f, oldName) {
+  const name = f.name || f.phrases[0] || "";
+  if (!name) return;
+  const list = recentNames().filter((n) => n !== name && n !== oldName);
+  localStorage.setItem(RECENT_KEY, JSON.stringify([name, ...list].slice(0, 30)));
+}
+
+/** The editor's strip: the 5 workflows created or changed last (the open one always shows). */
 function renderFlowList() {
   const actions = actionMap();
   const uses = phraseUses();
   const box = $("#wf-list");
-  box.replaceChildren(...state.table.flow.map((f, i) => {
+  const byName = new Map(state.table.flow.map((f, i) => [f.name || f.phrases[0] || "", i]));
+  let shown = recentNames().map((n) => byName.get(n)).filter((i) => i !== undefined);
+  shown = [...new Set(shown)];
+  for (let i = 0; shown.length < 5 && i < state.table.flow.length; i++) if (!shown.includes(i)) shown.push(i);
+  shown = shown.slice(0, 5);
+  if (curFlow() && !shown.includes(wf.cur)) shown[shown.length - 1] = wf.cur;
+  box.replaceChildren(...shown.map((i) => [state.table.flow[i], i]).map(([f, i]) => {
     const b = document.createElement("button");
     b.className = "wf-item";
     b.setAttribute("role", "listitem");
@@ -1160,7 +1414,9 @@ function renderFlowList() {
   }));
   const add = Object.assign(document.createElement("button"), { className: "wf-item new", textContent: "+ Workflow" });
   add.onclick = () => addFlow();
-  box.append(add);
+  const all = Object.assign(document.createElement("button"), { className: "wf-item new", textContent: `Tous les workflows (${state.table.flow.length}) →` });
+  all.onclick = () => showTab("list");
+  box.append(add, all);
 }
 
 function openFlow(i) {
@@ -1382,15 +1638,17 @@ function deleteNode(flow, id) {
   render();
 }
 
-/** "+" of the game actions list: a node in the open workflow (Workflows tab), else a command. */
+/** "+" of the game actions list: a node in the open workflow, or a new workflow if there is none. */
 function addActionFromList(name) {
-  if (wf.tab === "flows" && curFlow()) {
+  if (wf.tab !== "flows") showTab("flows");
+  if (curFlow()) {
     addNode("action", { action: name });
     toast(`Nœud Action jeu ${name} ajouté à « ${flowLabel(curFlow(), wf.cur)} »`);
   } else {
-    showTab("commands");
-    addCommand(name);
-    toast(`Commande ${name} ajoutée : saisissez sa phrase`);
+    addFlow();
+    curFlow().nodes.action1.action = name;
+    render();
+    toast(`Workflow créé avec ${name} : ajoutez sa phrase`);
   }
 }
 
@@ -1425,6 +1683,7 @@ function addFlow(flow) {
     },
   };
   state.table.flow.push(flow);
+  touchFlow(flow);
   wf.cur = state.table.flow.length - 1;
   setSel(null);
   setDirty(true);
@@ -1606,10 +1865,19 @@ function renderInspector(flow) {
   box.append(row);
 }
 
-$("#tab-btn-commands").onclick = () => showTab("commands");
 $("#tab-btn-flows").onclick = () => showTab("flows");
+$("#tab-btn-list").onclick = () => showTab("list");
+$("#fl-filter").oninput = renderFlowTable;
+$("#fl-new").onclick = () => addFlow();
+$("#fl-import").onclick = () => $("#wf-import-file").click();
 $("#tab-btn-settings").onclick = () => showTab("settings");
-$("#wf-name").onchange = () => { curFlow().name = $("#wf-name").value.trim(); setDirty(true); renderFlows(); };
+$("#wf-name").onchange = () => {
+  const f = curFlow(), old = f.name;
+  f.name = $("#wf-name").value.trim();
+  touchFlow(f, old);
+  setDirty(true);
+  render();
+};
 $("#wf-new-empty").onclick = () => addFlow();
 
 // ---- Copy and paste nodes (Ctrl+C / Ctrl+V on the Workflows tab), through the system
@@ -1735,6 +2003,7 @@ async function importFlows(file) {
       f.name = name;
       names.add(name);
       state.table.flow.push(f);
+      touchFlow(f);
     }
     wf.cur = first;
     setSel(null);
@@ -1757,14 +2026,7 @@ $("#wf-import-file").onchange = (e) => {
   e.target.value = ""; // the same file can be picked again
   if (file) importFlows(file);
 };
-$("#wf-del").onclick = () => {
-  const f = curFlow();
-  if (!confirm(`Supprimer le workflow « ${flowLabel(f, wf.cur)} » ?`)) return;
-  state.table.flow.splice(wf.cur, 1);
-  setSel(null);
-  setDirty(true);
-  render();
-};
+armDelete($("#wf-del"), () => deleteFlow(wf.cur));
 $("#wf-add").append(...Object.entries(NODE_TYPES).map(([type, t]) => {
   const b = Object.assign(document.createElement("button"), { textContent: "+ " + t.label, className: `t-${type}` });
   b.onclick = () => addNode(type);
@@ -1925,12 +2187,43 @@ function renderJarvis() {
   $("#j-restart").disabled = !s.running || jarvis.busy;
   if (!s.running) $("#j-restart").classList.remove("pulse");
   $("#j-pass").hidden = s.running || $("#j-mode").value === "mock" || s.passphrase_in_env;
+  renderPassState(s);
   const say = $("#j-say");
   say.hidden = !(s.running && s.launch?.input === "text");
   $("#j-info").textContent = s.running
     ? `${MODE_LABEL[s.launch.mode]}, ${INPUT_LABEL[s.launch.input]} · pid ${s.pid} · depuis ${new Date(s.started).toLocaleTimeString("fr-FR")}`
     : "arrêté";
 }
+
+/** Réglages > Connexion au jeu: only whether a passphrase is set, and where. */
+function renderPassState(s) {
+  const el = $("#pass-state");
+  const src = s.passphrase_source;
+  el.textContent = src === "file" ? "● passphrase enregistrée (.env)"
+    : src === "environment" ? "● passphrase définie par la variable SC_TELEMETRY_PASSPHRASE (prioritaire sur .env)"
+    : "○ aucune passphrase : le mode Jeu la demandera";
+  el.className = "hint " + (src ? "ok" : "warn");
+  $("#pass-clear").disabled = src !== "file";
+}
+
+$("#pass-form").onsubmit = async (e) => {
+  e.preventDefault();
+  const input = $("#pass-input");
+  if (!input.value.trim()) { toast("Saisissez la passphrase.", true); input.focus(); return; }
+  try {
+    jarvis.status = await api("PUT", "/api/passphrase", { passphrase: input.value });
+    input.value = "";
+    renderJarvis();
+    toast(jarvis.status.running ? "Passphrase enregistrée. Redémarrez jarvis pour l'appliquer." : "Passphrase enregistrée.");
+  } catch (err) { toast("Passphrase non enregistrée : " + err.message, true); }
+};
+armDelete($("#pass-clear"), async () => {
+  try {
+    jarvis.status = await api("DELETE", "/api/passphrase");
+    renderJarvis();
+    toast("Passphrase retirée de .env.");
+  } catch (err) { toast(err.message, true); }
+});
 
 async function pollJarvis() {
   try {
@@ -1981,6 +2274,13 @@ setInterval(() => { pollLog(); pollJarvis(); }, 1000);
 pollLog();
 pollJarvis();
 load();
+
+// The Jarvis bar sticks right under the header, whatever its height (it wraps on narrow screens).
+{
+  const head = document.querySelector("header");
+  const headObserver = new ResizeObserver(() => document.documentElement.style.setProperty("--hh", head.offsetHeight + "px"));
+  headObserver.observe(head);
+}
 </script>
 </body>
 </html>

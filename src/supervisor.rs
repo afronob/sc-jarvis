@@ -55,6 +55,8 @@ pub struct Status {
     pub started: Option<u64>,
     /// The passphrase is in the admin's environment or `.env`, so live mode needs none from the page.
     pub passphrase_in_env: bool,
+    /// "environment", "file" (.env) or null. Never the passphrase itself.
+    pub passphrase_source: Option<&'static str>,
     pub binary: String,
 }
 
@@ -98,6 +100,7 @@ impl Supervisor {
             launch: guard.as_ref().map(|r| r.launch.clone()),
             started: guard.as_ref().map(|r| r.started),
             passphrase_in_env: crate::env_passphrase().is_some(),
+            passphrase_source: crate::passphrase_source(),
             binary: self.binary.display().to_string(),
         }
     }

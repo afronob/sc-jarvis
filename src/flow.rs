@@ -277,6 +277,37 @@ impl Flow {
     }
 }
 
+/// A file of workflows, as the admin page exports and imports them: `[[flow]]` entries in
+/// commands.toml's syntax. Other tables are ignored, so a whole commands.toml imports too.
+#[derive(Debug, Default, Deserialize, Serialize)]
+pub struct FlowFile {
+    #[serde(rename = "flow", default)]
+    pub flows: Vec<Flow>,
+}
+
+const EXPORT_HEADER: &str = "# sc-jarvis workflows. Import them in the admin page: Workflows > Importer.\n\n";
+
+impl FlowFile {
+    /// TOML text for `flows`.
+    pub fn export(flows: Vec<Flow>) -> Result<String> {
+        Ok(format!("{EXPORT_HEADER}{}", toml::to_string(&FlowFile { flows })?))
+    }
+
+    /// The workflows of a TOML text, normalised and checked one by one.
+    pub fn import(text: &str) -> Result<Vec<Flow>> {
+        let file: FlowFile = toml::from_str(text).map_err(|e| anyhow::anyhow!("fichier illisible : {e}"))?;
+        if file.flows.is_empty() {
+            bail!("aucun workflow ([[flow]]) dans ce fichier");
+        }
+        let mut flows = file.flows;
+        for flow in &mut flows {
+            flow.normalize();
+            flow.check()?;
+        }
+        Ok(flows)
+    }
+}
+
 fn fill(template: &str, phrase: &str, action: &str, reason: &str) -> String {
     template.replace("{phrase}", phrase).replace("{action}", action).replace("{reason}", reason)
 }
@@ -502,6 +533,19 @@ mod tests {
         let text = toml::to_string(&t).unwrap();
         let back = table(&text);
         assert_eq!(back.flows, t.flows);
+    }
+
+    #[test]
+    fn exports_and_imports_flow_files() {
+        let t = table(MACRO);
+        let text = FlowFile::export(t.flows.clone()).unwrap();
+        assert!(text.starts_with("# sc-jarvis workflows"));
+        assert_eq!(FlowFile::import(&text).unwrap(), t.flows);
+        // A whole commands.toml: only its workflows are taken.
+        let whole = format!("min_confidence = 0.5\n[[command]]\nphrases = [\"ping\"]\naction = \"v_invoke_ping\"\n{MACRO}");
+        assert_eq!(FlowFile::import(&whole).unwrap().len(), 1);
+        assert!(FlowFile::import("min_confidence = 0.5").unwrap_err().to_string().contains("aucun workflow"));
+        assert!(FlowFile::import(&MACRO.replace("ok = \"ready\"", "ok = \"nowhere\"")).is_err());
     }
 
     #[test]

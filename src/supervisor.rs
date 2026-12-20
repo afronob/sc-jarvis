@@ -53,7 +53,7 @@ pub struct Status {
     pub launch: Option<Launch>,
     /// Unix ms.
     pub started: Option<u64>,
-    /// The passphrase is in the admin's environment, so live mode needs none from the page.
+    /// The passphrase is in the admin's environment or `.env`, so live mode needs none from the page.
     pub passphrase_in_env: bool,
     pub binary: String,
 }
@@ -97,7 +97,7 @@ impl Supervisor {
             pid: guard.as_ref().map(|r| r.pid),
             launch: guard.as_ref().map(|r| r.launch.clone()),
             started: guard.as_ref().map(|r| r.started),
-            passphrase_in_env: std::env::var_os(crate::PASSPHRASE_ENV).is_some(),
+            passphrase_in_env: crate::env_passphrase().is_some(),
             binary: self.binary.display().to_string(),
         }
     }
@@ -113,8 +113,9 @@ impl Supervisor {
             bail!("{} introuvable : lancez `cargo build --bins`", self.binary.display());
         }
         let live = launch.mode != Mode::Mock;
-        let passphrase = passphrase.filter(|p| !p.trim().is_empty());
-        if live && passphrase.is_none() && std::env::var_os(crate::PASSPHRASE_ENV).is_none() {
+        // From the page, else from the environment or .env (passed on, whatever jarvis's folder).
+        let passphrase = passphrase.filter(|p| !p.trim().is_empty()).or_else(crate::env_passphrase);
+        if live && passphrase.is_none() {
             bail!("passphrase du jeu requise pour le mode jeu");
         }
 

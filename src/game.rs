@@ -3,7 +3,8 @@
 //! - Live: the SDK's stream task. It reconnects on its own when the game restarts,
 //!   and each frame updates the [`FlightState`].
 //! - Mock: the SDK mock for the action list and triggers. The mock sends no flight
-//!   state, so the landing gear is simulated here: `v_toggle_landing_system` moves it.
+//!   state, so the landing gear and the master mode are simulated here:
+//!   `v_toggle_landing_system` moves the gear, `v_master_mode_set_nav` / `_scm` switch modes.
 
 use std::time::Duration;
 
@@ -13,12 +14,14 @@ use sc_telemetry_client::{Link, Passphrase};
 use sc_telemetry_proto::v1::TriggerableAction;
 use tokio::sync::watch;
 
-use crate::state::{Deploy, FlightState};
+use crate::state::{Deploy, FlightState, MasterMode};
 use crate::Session;
 
 /// Time the simulated gear takes to move.
 const MOCK_GEAR_TIME: Duration = Duration::from_millis(1500);
 const GEAR_TOGGLE: &str = "v_toggle_landing_system";
+/// Time the simulated ship takes to spool into a master mode.
+const MOCK_SPOOL_TIME: Duration = Duration::from_millis(1000);
 
 pub struct Game {
     inner: Inner,
@@ -47,6 +50,8 @@ impl Game {
             landed: Some(true),
             lights: Some(false),
             gear: Some(Deploy::Retracted),
+            master_mode: Some(MasterMode::Nav),
+            master_spooled: true,
             ..FlightState::default()
         };
         let (state_tx, _) = watch::channel(state);
@@ -152,10 +157,31 @@ impl Game {
             .await
             .map_err(|e| format!("erreur de connexion au jeu : {e}"))?;
         let name = status.as_str_name().to_owned();
-        if self.is_mock() && action == GEAR_TOGGLE && name.ends_with("_OK") {
-            self.simulate_gear();
+        if self.is_mock() && name.ends_with("_OK") {
+            match action {
+                GEAR_TOGGLE => self.simulate_gear(),
+                "v_master_mode_set_nav" => self.simulate_master_mode(MasterMode::Nav),
+                "v_master_mode_set_scm" => self.simulate_master_mode(MasterMode::Scm),
+                _ => {}
+            }
         }
         Ok(name)
+    }
+
+    /// Mock only: switches the master mode, spooled after [`MOCK_SPOOL_TIME`].
+    fn simulate_master_mode(&self, mode: MasterMode) {
+        if self.state_tx.borrow().master_mode == Some(mode) {
+            return;
+        }
+        self.state_tx.send_modify(|s| {
+            s.master_mode = Some(mode);
+            s.master_spooled = false;
+        });
+        let tx = self.state_tx.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(MOCK_SPOOL_TIME).await;
+            tx.send_if_modified(|s| if s.master_mode == Some(mode) && !s.master_spooled { s.master_spooled = true; true } else { false });
+        });
     }
 
     /// Mock only: starts the gear moving, then settles it after [`MOCK_GEAR_TIME`].

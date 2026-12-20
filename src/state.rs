@@ -1,7 +1,7 @@
 //! Flight state read from telemetry frames, and the `when` conditions of commands.
 
 use serde::{Deserialize, Serialize};
-use sc_telemetry_proto::v1::{TelemetryStreamResponse, VehicleComponentDeploymentState};
+use sc_telemetry_proto::v1::{TelemetryStreamResponse, VehicleComponentDeploymentState, VehicleMasterMode};
 
 /// Deployment state of a mechanical part: landing gear, VTOL, transformation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -37,6 +37,34 @@ impl Deploy {
     }
 }
 
+/// Ship master mode: navigation, space combat maneuvering, stealth.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MasterMode {
+    Nav,
+    Scm,
+    Stealth,
+}
+
+impl MasterMode {
+    fn from_proto(value: i32) -> Option<Self> {
+        match VehicleMasterMode::try_from(value).ok()? {
+            VehicleMasterMode::Navigation => Some(Self::Nav),
+            VehicleMasterMode::Scm => Some(Self::Scm),
+            VehicleMasterMode::Stealth => Some(Self::Stealth),
+            VehicleMasterMode::Unspecified => None,
+        }
+    }
+
+    pub fn french(self) -> &'static str {
+        match self {
+            Self::Nav => "NAV",
+            Self::Scm => "SCM",
+            Self::Stealth => "furtif",
+        }
+    }
+}
+
 /// What the commands can test. `None` means the game doesn't say (no vehicle, on foot…).
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct FlightState {
@@ -46,6 +74,10 @@ pub struct FlightState {
     pub gear: Option<Deploy>,
     pub vtol: Option<Deploy>,
     pub transformation: Option<Deploy>,
+    /// `None` when the vehicle has no master modes.
+    pub master_mode: Option<MasterMode>,
+    /// False while the ship is still switching into `master_mode`.
+    pub master_spooled: bool,
 }
 
 impl FlightState {
@@ -61,6 +93,8 @@ impl FlightState {
             gear: flight.and_then(|f| Deploy::from_proto(f.gear)),
             vtol: flight.and_then(|f| Deploy::from_proto(f.vtol)),
             transformation: flight.and_then(|f| Deploy::from_proto(f.transformation)),
+            master_mode: vehicle.master_mode.as_ref().and_then(|m| MasterMode::from_proto(m.mode)),
+            master_spooled: vehicle.master_mode.as_ref().is_some_and(|m| m.spooled),
         }
     }
 
@@ -81,6 +115,9 @@ impl FlightState {
         if let Some(t) = self.transformation {
             parts.push(format!("transformation {}", t.french(true)));
         }
+        if let Some(mode) = self.master_mode {
+            parts.push(format!("mode {}{}", mode.french(), if self.master_spooled { "" } else { " (en cours)" }));
+        }
         if let Some(landed) = self.landed {
             parts.push(if landed { "posé" } else { "en vol" }.into());
         }
@@ -96,6 +133,7 @@ impl FlightState {
 /// ```toml
 /// when = { gear = "retracted" }
 /// when = { landed = false, lights = false }
+/// when = { master_mode = "scm" }
 /// ```
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -110,6 +148,9 @@ pub struct When {
     pub landed: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lights: Option<bool>,
+    /// nav, scm or stealth; met only once the ship has finished switching.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub master_mode: Option<MasterMode>,
 }
 
 impl When {
@@ -136,6 +177,14 @@ impl When {
                 None => return Err("je ne connais pas l'état des feux".into()),
                 Some(true) if !want => return Err("les feux sont déjà allumés".into()),
                 Some(false) if want => return Err("les feux sont déjà éteints".into()),
+                _ => {}
+            }
+        }
+        if let Some(want) = self.master_mode {
+            match state.master_mode {
+                None => return Err("je ne connais pas le mode du vaisseau".into()),
+                Some(have) if have != want => return Err(format!("le vaisseau est déjà en mode {}", have.french())),
+                Some(have) if !state.master_spooled => return Err(format!("le vaisseau passe en mode {}", have.french())),
                 _ => {}
             }
         }
@@ -171,6 +220,20 @@ mod tests {
         assert_eq!(when.check(&gear(Deploy::Deploying)).unwrap_err(), "le train est en cours de sortie");
         assert_eq!(when.check(&FlightState::default()).unwrap_err(), "je ne connais pas l'état du train");
         assert!(When::default().check(&FlightState::default()).is_ok());
+    }
+
+    #[test]
+    fn master_mode_condition() {
+        let when = When { master_mode: Some(MasterMode::Scm), ..Default::default() };
+        let state = |mode, spooled| FlightState { master_mode: Some(mode), master_spooled: spooled, ..Default::default() };
+        assert!(when.check(&state(MasterMode::Scm, true)).is_ok());
+        assert_eq!(when.check(&state(MasterMode::Scm, false)).unwrap_err(), "le vaisseau passe en mode SCM");
+        assert_eq!(when.check(&state(MasterMode::Nav, true)).unwrap_err(), "le vaisseau est déjà en mode NAV");
+        assert_eq!(when.check(&FlightState::default()).unwrap_err(), "je ne connais pas le mode du vaisseau");
+        let parsed: When = toml::from_str("master_mode = \"nav\"").unwrap();
+        assert_eq!(parsed.master_mode, Some(MasterMode::Nav));
+        assert!(toml::from_str::<When>("master_mode = \"cruise\"").is_err());
+        assert_eq!(state(MasterMode::Nav, false).describe(), "mode NAV (en cours)");
     }
 
     #[test]

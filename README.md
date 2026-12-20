@@ -57,7 +57,8 @@ kept); restart `jarvis` to apply. Options: `--config`, `--actions`, `--log`, `--
 The **Jarvis** bar starts, stops and restarts jarvis (mock, game dry run, game; microphone
 or text typed in the page). The dot and the button stay green while it runs. It runs the
 `jarvis` binary next to `jarvis-admin`, so build both first: `cargo build --bins`. For the
-game modes, the passphrase comes from `SC_TELEMETRY_PASSPHRASE`, or from the page, which
+game modes, the passphrase comes from `SC_TELEMETRY_PASSPHRASE`, from a `.env` file
+(copy `.env.example`; ignored by git), or from the page, which
 passes it to jarvis's environment and keeps it in memory only.
 
 The page also shows a live console: what jarvis heard, the action, the result and its
@@ -78,7 +79,8 @@ replies = { ok = ["Train sorti."], skipped = ["Inutile, {reason}."] }
 ```
 
 `when` keys: `gear`, `vtol`, `transformation` (`retracted`, `deploying`, `deployed`,
-`retracting`), `landed`, `lights` (`true`, `false`). An unknown state (no vehicle) blocks
+`retracting`), `landed`, `lights` (`true`, `false`), `master_mode` (`nav`, `scm`, `stealth`;
+met only once the ship has finished switching). An unknown state (no vehicle) blocks
 the command. Replies per outcome: `ok`, `skipped` (condition not met), `failed` (refused
 by the game, or not connected); one is picked at random. Placeholders: `{phrase}`,
 `{action}`, `{reason}`. Commands without replies use the top-level `[replies]`.

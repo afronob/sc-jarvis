@@ -22,6 +22,7 @@ use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use sc_jarvis::commands::CommandTable;
+use sc_jarvis::flow::{Flow, FlowFile};
 use sc_jarvis::game::Game;
 use sc_jarvis::journal::{self, Event, Journal};
 use sc_jarvis::speech::{self, Speaker, SpeechSettings};
@@ -140,6 +141,8 @@ async fn main() -> Result<()> {
         // no-store: the page is built into the binary, so a rebuild must show at once.
         .route("/", get(|| async { ([(axum::http::header::CACHE_CONTROL, "no-store")], Html(PAGE)) }))
         .route("/api/state", get(state))
+        .route("/api/flows/export", post(export_flows))
+        .route("/api/flows/import", post(import_flows))
         .route("/api/config", put(save_config))
         .route("/api/actions/refresh", post(refresh_actions))
         .route("/api/trigger", post(trigger))
@@ -246,6 +249,17 @@ async fn save_config(State(app): State<Arc<App>>, Json(table): Json<CommandTable
     eprintln!("{text}");
     app.journal.log(Event::new("info").detail(format!("{text} (redémarrer jarvis pour appliquer)")));
     Ok(Json(table))
+}
+
+/// Workflows (as the page edits them) -> a TOML file to download.
+async fn export_flows(Json(flows): Json<Vec<Flow>>) -> Result<Response, ApiError> {
+    let text = FlowFile::export(flows).map_err(bad)?;
+    Ok(([(axum::http::header::CONTENT_TYPE, "application/toml; charset=utf-8")], text).into_response())
+}
+
+/// A TOML file's text -> its workflows, checked, for the page to add.
+async fn import_flows(text: String) -> Result<Json<Vec<Flow>>, ApiError> {
+    FlowFile::import(&text).map(Json).map_err(bad)
 }
 
 async fn refresh_actions(State(app): State<Arc<App>>) -> Result<Json<Vec<Action>>, ApiError> {

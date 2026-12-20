@@ -29,7 +29,7 @@
   .badge.offline { background: var(--warn-bg); color: var(--warn); }
   .path { color: var(--muted); font-size: 12px; font-family: ui-monospace, monospace; }
   .spacer { flex: 1; }
-  main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; padding: 20px; max-width: 1400px; margin: auto; }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; padding: 20px; }
   @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
   button, input, select { font: inherit; color: inherit; }
   button {
@@ -55,9 +55,17 @@
   .cmd-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .cmd-row label { color: var(--muted); font-size: 12px; }
   .cmd-row .action { flex: 1; min-width: 220px; font-family: ui-monospace, monospace; }
-  .action-pick { display: flex; gap: 6px; flex-wrap: wrap; }
-  .action-pick select, .action-pick input { flex: 1; min-width: 180px; font-family: ui-monospace, monospace; }
-  .wf-insp .action-pick { flex-direction: column; }
+  .action-combo { position: relative; flex: 1; min-width: 220px; }
+  .action-combo input { width: 100%; font-family: ui-monospace, monospace; }
+  .combo-list {
+    position: absolute; z-index: 20; left: 0; right: 0; top: 100%; margin-top: 2px; max-height: 320px; overflow: auto;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 6px 20px #0003;
+  }
+  .combo-cat { padding: 6px 10px 2px; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  .combo-opt { padding: 4px 10px 4px 16px; cursor: pointer; font: 12px ui-monospace, monospace; }
+  .combo-opt.active { background: var(--chip); }
+  .combo-opt.cur { font-weight: 700; }
+  .combo-opt.custom { font-family: system-ui, sans-serif; color: var(--accent); }
   .cmd-row .hold { width: 90px; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; align-items: center; }
   .chip { display: inline-flex; align-items: center; gap: 4px; background: var(--chip); border-radius: 999px; padding: 2px 4px 2px 10px; }
@@ -90,8 +98,7 @@
     padding: 5px 8px; resize: vertical; min-height: 54px;
   }
   .hint { font-size: 11px; color: var(--muted); margin-top: 4px; }
-  .console { margin: 0 20px 20px; max-width: 1360px; }
-  @media (min-width: 1400px) { .console { margin: 0 auto 20px; } }
+  .console { margin: 0 20px 20px; }
   .console .toolbar { margin-bottom: 8px; }
   .console h2 { font-size: 14px; margin: 0; }
   .console label { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 4px; }
@@ -132,6 +139,11 @@
   .tabs { display: flex; gap: 4px; margin: -4px 0 12px; border-bottom: 1px solid var(--line); }
   .tabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; padding: 6px 12px; color: var(--muted); }
   .tabs button[aria-selected=true] { color: var(--ink); border-bottom-color: var(--accent); font-weight: 600; }
+  .settings + .settings { margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .settings h2 { font-size: 15px; margin: 0 0 8px; display: flex; align-items: baseline; gap: 10px; }
+  .settings h2 .hint { font-weight: 400; margin: 0; }
+  .settings > p.hint { margin: 0 0 8px; }
+  .settings label.inline { display: flex; align-items: center; gap: 8px; }
   .wf-list { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
   .wf-item { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 6px 10px; min-width: 160px; max-width: 280px; }
   .wf-item b { font-weight: 600; }
@@ -145,7 +157,7 @@
   .wf-body { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 12px; }
   @media (max-width: 1150px) { .wf-body { grid-template-columns: 1fr; } }
   .wf-canvas {
-    height: 560px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; background-color: var(--bg);
+    height: max(560px, calc(100vh - 360px)); overflow: auto; border: 1px solid var(--line); border-radius: 8px; background-color: var(--bg);
     background-image: radial-gradient(var(--line) 1px, transparent 1px); background-size: 20px 20px; background-attachment: local;
   }
   .wf-world { position: relative; }
@@ -158,6 +170,7 @@
   }
   .wf-node.sel { border-color: var(--accent); box-shadow: 0 0 0 3px #3b82f640; }
   .wf-node.bad { border-color: var(--err); }
+  .wf-node.dead { opacity: .55; border-style: dashed; }
   .wf-node:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .wf-head {
     height: 25px; display: flex; align-items: center; gap: 6px; padding: 0 8px; cursor: grab; border-bottom: 1px solid var(--line);
@@ -225,33 +238,45 @@
       <div class="tabs" role="tablist">
         <button role="tab" id="tab-btn-commands" aria-selected="true">Commandes</button>
         <button role="tab" id="tab-btn-flows" aria-selected="false">Workflows</button>
+        <button role="tab" id="tab-btn-settings" aria-selected="false">Réglages</button>
       </div>
       <div id="tab-commands">
       <div class="toolbar">
         <input id="filter" type="search" placeholder="Filtrer par phrase ou action…">
-        <label>Confiance min.
-          <input id="conf" type="number" min="0" max="1" step="0.05" style="width:80px">
-        </label>
         <button id="add">+ Commande</button>
       </div>
-      <details class="more" id="voice-panel" style="margin:0 0 10px">
-        <summary><b>Voix de Jarvis</b> <span id="voice-sum"></span></summary>
-        <div id="voice-box"></div>
-      </details>
-      <details class="more" id="defaults" style="margin:0 0 14px">
-        <summary><b>Réponses par défaut de Jarvis</b> : pour les commandes sans réponses propres</summary>
-        <div class="replies" id="default-replies" style="margin-top:8px"></div>
-        <div class="hint">Une réponse par ligne, tirée au hasard. Variables : {phrase}, {action}, {reason}.</div>
-      </details>
       <div id="flows-hint" class="flows-hint" hidden></div>
       <div id="list"></div>
       </div>
+      <div id="tab-settings" hidden>
+        <section class="settings">
+          <h2>Voix de Jarvis <span id="voice-sum" class="hint"></span></h2>
+          <div id="voice-box"></div>
+        </section>
+        <section class="settings">
+          <h2>Réponses par défaut</h2>
+          <p class="hint">Ce que Jarvis répond quand une commande, ou un nœud Réponse d'un workflow, n'a pas de texte propre.</p>
+          <div class="replies" id="default-replies"></div>
+          <div class="hint">Une réponse par ligne, tirée au hasard. Variables : {phrase}, {action}, {reason}.</div>
+        </section>
+        <section class="settings">
+          <h2>Reconnaissance vocale</h2>
+          <label class="inline">Confiance minimale
+            <input id="conf" type="number" min="0" max="1" step="0.05" style="width:80px">
+          </label>
+          <div class="hint">Entre 0 et 1. Une phrase reconnue avec une confiance plus basse est ignorée (« DOUTE » dans la console).</div>
+        </section>
+      </div>
       <div id="tab-flows" hidden>
-        <div id="wf-empty" class="empty">Aucun workflow : plusieurs étapes pour une phrase (conditions, actions, attentes, paroles).<br><br><button id="wf-new-empty">+ Workflow</button></div>
+        <div id="wf-empty" class="empty">Aucun workflow : plusieurs étapes pour une phrase (conditions, actions, attentes, paroles).<br><br><button id="wf-new-empty">+ Workflow</button> <button id="wf-import-empty">Importer…</button></div>
+        <input type="file" id="wf-import-file" accept=".toml,text/plain" hidden>
         <div id="wf-main">
           <div class="wf-list" id="wf-list" role="list" aria-label="Workflows"></div>
           <div class="toolbar">
             <input id="wf-name" type="text" placeholder="nom du workflow" aria-label="Nom du workflow" style="flex:1;min-width:160px">
+            <button id="wf-export" title="Télécharger ce workflow en fichier .toml">Exporter</button>
+            <button id="wf-export-all" title="Télécharger tous les workflows dans un fichier .toml">Exporter tout</button>
+            <button id="wf-import" title="Ajouter les workflows d'un fichier .toml (export, ou commands.toml)">Importer…</button>
             <button id="wf-del" class="danger">Supprimer</button>
           </div>
           <div class="chips" id="wf-phrases" style="margin:0"></div>
@@ -319,6 +344,7 @@ const WHEN_FIELDS = [
   ["lights", "Feux", BOOL("allumés", "éteints")],
   ["vtol", "VTOL", DEPLOY],
   ["transformation", "Transformation", DEPLOY],
+  ["master_mode", "Mode", [["", "peu importe"], ["nav", "NAV"], ["scm", "SCM"], ["stealth", "furtif"]]],
 ];
 const OUTCOMES = [["ok", "Action réalisée"], ["skipped", "Condition non remplie"], ["failed", "Échec"]];
 
@@ -497,38 +523,104 @@ function render() {
 }
 
 /**
- * Game action picker. With the game's list: a menu grouped by category, plus "Autre…" to type
- * any id (with suggestions as you type). Without a list (offline): a plain text field.
+ * Game action picker: a search field. Typing filters the game's actions (every word must
+ * match the id or the category), grouped by category; arrows and Enter pick one, Escape
+ * cancels. A text that matches no action can still be used as is ("hors liste").
+ * Without the game's list (offline): a plain text field.
  */
 function actionPicker(value, onChange, className = "") {
-  const typed = (props) => {
-    const i = Object.assign(document.createElement("input"), { type: "text", placeholder: "action du jeu", ...props });
+  if (!state.actions.length) {
+    const i = Object.assign(document.createElement("input"), { type: "text", placeholder: "action du jeu", value, className });
     i.setAttribute("list", "action-names");
     i.onchange = () => onChange(i.value.trim());
     return i;
-  };
-  if (!state.actions.length) return Object.assign(typed({ value }), { className });
-  const wrap = document.createElement("span");
-  wrap.className = ("action-pick " + className).trim();
-  const sel = document.createElement("select");
-  sel.setAttribute("aria-label", "Action du jeu");
-  sel.append(new Option("— choisir une action —", ""));
-  const groups = new Map();
-  for (const a of state.actions) {
-    if (!groups.has(a.category)) groups.set(a.category, Object.assign(document.createElement("optgroup"), { label: a.category || "autres" }));
-    groups.get(a.category).append(new Option(a.name + (a.holdable ? " ⏱" : ""), a.name));
   }
-  sel.append(...groups.values(), new Option("Autre…", "__other"));
-  const known = state.actions.some((a) => a.name === value);
-  const other = typed({ value: known ? "" : value, placeholder: "rechercher ou saisir un identifiant" });
-  other.hidden = !value || known;
-  sel.value = !value ? "" : known ? value : "__other";
-  sel.onchange = () => {
-    if (sel.value === "__other") { other.hidden = false; other.focus(); return; }
-    other.hidden = true;
-    onChange(sel.value);
+  const wrap = document.createElement("div");
+  wrap.className = ("action-combo " + className).trim();
+  const listId = `combo-${++uid}`;
+  const input = Object.assign(document.createElement("input"), { type: "text", value, placeholder: "rechercher une action…", autocomplete: "off" });
+  input.setAttribute("role", "combobox");
+  input.setAttribute("aria-autocomplete", "list");
+  input.setAttribute("aria-controls", listId);
+  input.setAttribute("aria-expanded", "false");
+  input.setAttribute("aria-label", "Action du jeu");
+  const list = Object.assign(document.createElement("div"), { id: listId, className: "combo-list", hidden: true });
+  list.setAttribute("role", "listbox");
+  let options = [];
+  let active = -1;
+  let fresh = true; // just focused: show everything, not only the current value
+
+  const commit = (v) => {
+    close();
+    input.value = v;
+    if (v !== value) onChange(v);
   };
-  wrap.append(sel, other);
+  const close = () => {
+    list.hidden = true;
+    input.setAttribute("aria-expanded", "false");
+    input.removeAttribute("aria-activedescendant");
+  };
+  const setActive = (i) => {
+    options.forEach((o, k) => o.el.classList.toggle("active", k === i));
+    active = i;
+    const o = options[i];
+    if (!o) return input.removeAttribute("aria-activedescendant");
+    input.setAttribute("aria-activedescendant", o.el.id);
+    o.el.scrollIntoView({ block: "nearest" });
+  };
+  const open = () => {
+    const raw = fresh ? "" : input.value.trim();
+    const words = raw.toLowerCase().split(/\s+/).filter(Boolean);
+    const found = state.actions.filter((a) => {
+      const hay = `${a.name} ${a.category}`.toLowerCase();
+      return words.every((w) => hay.includes(w));
+    });
+    list.replaceChildren();
+    options = [];
+    const option = (val, text, cls) => {
+      const el = Object.assign(document.createElement("div"), { className: "combo-opt " + cls, textContent: text, id: `${listId}-${options.length}` });
+      el.setAttribute("role", "option");
+      el.setAttribute("aria-selected", String(val === value));
+      el.onmousedown = (e) => { e.preventDefault(); commit(val); };
+      options.push({ el, value: val });
+      list.append(el);
+    };
+    let cat = null;
+    for (const a of found) {
+      if (a.category !== cat) {
+        cat = a.category;
+        list.append(Object.assign(document.createElement("div"), { className: "combo-cat", textContent: cat || "autres" }));
+      }
+      option(a.name, a.name + (a.holdable ? " ⏱" : ""), a.name === value ? "cur" : "");
+    }
+    if (raw && !state.actions.some((a) => a.name === raw)) option(raw, `Utiliser « ${raw} » (hors liste)`, "custom");
+    if (!options.length) list.append(Object.assign(document.createElement("div"), { className: "combo-cat", textContent: "Aucune action" }));
+    list.hidden = false;
+    input.setAttribute("aria-expanded", "true");
+    setActive(fresh ? options.findIndex((o) => o.value === value) : 0);
+  };
+
+  input.onfocus = () => { fresh = true; input.select(); open(); };
+  input.oninput = () => { fresh = false; open(); };
+  input.onblur = () => { close(); input.value = value; };
+  input.onkeydown = (e) => {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      if (list.hidden) return open();
+      const n = options.length;
+      if (n) setActive(((active < 0 ? (e.key === "ArrowDown" ? -1 : 0) : active) + (e.key === "ArrowDown" ? 1 : n - 1)) % n);
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      const o = options[active];
+      if (o) commit(o.value);
+      else if (input.value.trim()) commit(input.value.trim());
+    } else if (e.key === "Escape" && !list.hidden) {
+      e.preventDefault();
+      close();
+      input.value = value;
+    }
+  };
+  wrap.append(input, list);
   return wrap;
 }
 
@@ -682,8 +774,10 @@ function renderActions() {
     const b = document.createElement("button");
     b.className = "icon";
     b.textContent = "+";
-    b.title = "Nouvelle commande pour cette action";
-    b.onclick = () => addCommand(a.name);
+    const toFlow = wf.tab === "flows" && state.table.flow.length > 0;
+    b.title = toFlow ? "Ajouter un nœud Action jeu avec cette action au workflow ouvert" : "Nouvelle commande pour cette action";
+    b.setAttribute("aria-label", `${b.title} : ${a.name}`);
+    b.onclick = () => addActionFromList(a.name);
     row.append(b);
     box.append(row);
   }
@@ -986,7 +1080,7 @@ function flowProblems(flow, actions, uses) {
     if (n.type === "wait" && !(n.ms >= 0 && n.ms <= 60000)) out.push(["err", at + "durée entre 0 et 60000 ms.", id]);
     if (n.type === "wait_state" && !(n.timeout_ms >= 1 && n.timeout_ms <= 60000)) out.push(["err", at + "délai entre 1 et 60000 ms.", id]);
     if (n.type === "say" && !n.text.length) out.push(["err", at + "aucun texte.", id]);
-    if (!seen.has(id)) out.push(["warn", at + "jamais atteint depuis le départ.", id]);
+    if (!seen.has(id)) out.push(["warn", at + `jamais atteint : le workflow commence à « ${flow.start} » (▶ départ). Reliez-le, ou « Définir comme départ ».`, id]);
   }
   return out;
 }
@@ -1002,7 +1096,7 @@ function renderTabs() {
   }));
   $("#tab-btn-commands").textContent = `Commandes (${state.table.command.length})`;
   $("#tab-btn-flows").textContent = `Workflows (${state.table.flow.length})`;
-  for (const name of ["commands", "flows"]) {
+  for (const name of ["commands", "flows", "settings"]) {
     $(`#tab-btn-${name}`).setAttribute("aria-selected", String(wf.tab === name));
     $(`#tab-${name}`).hidden = wf.tab !== name;
   }
@@ -1013,6 +1107,7 @@ function showTab(name) {
   wf.tab = name;
   sessionStorage.setItem("jarvis-tab", name);
   renderTabs();
+  renderActions(); // its "+" adds a node or a command, depending on the tab
 }
 
 function renderFlows() {
@@ -1134,10 +1229,12 @@ function drawEdges() {
 function renderNodes(flow, bad) {
   const box = $("#wf-nodes");
   box.replaceChildren();
+  const reach = reachable(flow);
   for (const [id, n] of Object.entries(flow.nodes)) {
     const t = NODE_TYPES[n.type];
     const el = document.createElement("div");
-    el.className = "wf-node" + (wf.sel === id ? " sel" : "") + (bad.has(id) ? " bad" : "");
+    el.className = "wf-node" + (wf.sel === id ? " sel" : "") + (bad.has(id) ? " bad" : "") + (reach.has(id) ? "" : " dead");
+    if (!reach.has(id)) el.title = "Jamais atteint depuis le départ";
     el.tabIndex = 0;
     el.dataset.id = id;
     el.setAttribute("aria-label", `${t.label} ${id} : ${nodeSummary(n)}`);
@@ -1270,10 +1367,22 @@ function deleteNode(flow, id) {
   render();
 }
 
-function addNode(type) {
+/** "+" of the game actions list: a node in the open workflow (Workflows tab), else a command. */
+function addActionFromList(name) {
+  if (wf.tab === "flows" && curFlow()) {
+    addNode("action", { action: name });
+    toast(`Nœud Action jeu ${name} ajouté à « ${flowLabel(curFlow(), wf.cur)} »`);
+  } else {
+    showTab("commands");
+    addCommand(name);
+    toast(`Commande ${name} ajoutée : saisissez sa phrase`);
+  }
+}
+
+function addNode(type, props = {}) {
   const flow = curFlow();
   const id = freeId(flow, ID_BASE[type]);
-  flow.nodes[id] = newNode(type);
+  flow.nodes[id] = { ...newNode(type), ...props };
   const from = wf.sel && flow.nodes[wf.sel];
   if (from) {
     // Chain after the selected node: its first free port, placed to its right.
@@ -1478,8 +1587,73 @@ function renderInspector(flow) {
 
 $("#tab-btn-commands").onclick = () => showTab("commands");
 $("#tab-btn-flows").onclick = () => showTab("flows");
+$("#tab-btn-settings").onclick = () => showTab("settings");
 $("#wf-name").onchange = () => { curFlow().name = $("#wf-name").value.trim(); setDirty(true); renderFlows(); };
 $("#wf-new-empty").onclick = () => addFlow();
+
+// ---- Workflow files: export to .toml, import from one (the server converts and checks).
+const slug = (t) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "workflow";
+
+async function exportFlows(flows, filename) {
+  try {
+    const res = await fetch("/api/flows/export", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(flows.map(flowToServer)),
+    });
+    const text = await res.text();
+    if (!res.ok) {
+      let msg = text;
+      try { msg = JSON.parse(text).error; } catch { /* plain text */ }
+      throw new Error(msg);
+    }
+    const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([text], { type: "application/toml" })), download: filename });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    toast(`${flows.length} workflow${flows.length > 1 ? "s" : ""} exporté${flows.length > 1 ? "s" : ""} : ${filename}`);
+  } catch (e) {
+    toast("Export impossible : " + e.message + " (corrigez les erreurs du workflow)", true);
+  }
+}
+
+async function importFlows(file) {
+  try {
+    const res = await fetch("/api/flows/import", { method: "POST", headers: { "Content-Type": "text/plain; charset=utf-8" }, body: await file.text() });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || res.statusText);
+    const names = new Set(state.table.flow.map((f, i) => flowLabel(f, i)));
+    const first = state.table.flow.length;
+    for (const raw of data) {
+      const f = flowFromServer(raw);
+      let name = f.name || f.phrases[0] || "workflow";
+      while (names.has(name)) name += " (importé)";
+      f.name = name;
+      names.add(name);
+      state.table.flow.push(f);
+    }
+    wf.cur = first;
+    wf.sel = null;
+    setDirty(true);
+    showTab("flows");
+    render();
+    const dups = data.flatMap((f) => f.phrases).filter((p) => phraseUses().get(p) > 1);
+    toast(`${data.length} workflow${data.length > 1 ? "s" : ""} importé${data.length > 1 ? "s" : ""}. ` +
+      (dups.length ? `Phrases déjà utilisées : ${[...new Set(dups)].join(", ")}. ` : "") + "Enregistrez pour appliquer.", dups.length > 0);
+  } catch (e) {
+    toast("Import refusé : " + e.message, true);
+  }
+}
+
+$("#wf-export").onclick = () => { const f = curFlow(); if (f) exportFlows([f], `${slug(flowLabel(f, wf.cur))}.workflow.toml`); };
+$("#wf-export-all").onclick = () => exportFlows(state.table.flow, "workflows-jarvis.toml");
+$("#wf-import").onclick = $("#wf-import-empty").onclick = () => $("#wf-import-file").click();
+$("#wf-import-file").onchange = (e) => {
+  const file = e.target.files[0];
+  e.target.value = ""; // the same file can be picked again
+  if (file) importFlows(file);
+};
 $("#wf-del").onclick = () => {
   const f = curFlow();
   if (!confirm(`Supprimer le workflow « ${flowLabel(f, wf.cur)} » ?`)) return;

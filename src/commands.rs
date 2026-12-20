@@ -78,7 +78,7 @@ const SAVE_HEADER: &str = "# Voice commands: each phrase the player says maps to
 # - `hold_ms` (optional) holds the action; only for actions listed as holdable.
 # - `when` (optional) runs the command only in that flight state, e.g. { gear = \"retracted\" }.
 #   Keys: gear, vtol, transformation (retracted | deploying | deployed | retracting),
-#   landed, lights (true | false).
+#   landed, lights (true | false), master_mode (nav | scm | stealth).
 # - `replies` (optional) what Jarvis answers: ok, skipped, failed. Placeholders {phrase},
 #   {action}, {reason}. A command without its own replies uses the top-level [replies].
 # - [[flow]] workflows: phrases, start, and [flow.nodes.<id>] steps of type if, action,

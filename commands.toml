@@ -6,7 +6,7 @@
 # - `hold_ms` (optional) holds the action; only for actions listed as holdable.
 # - `when` (optional) runs the command only in that flight state, e.g. { gear = "retracted" }.
 #   Keys: gear, vtol, transformation (retracted | deploying | deployed | retracting),
-#   landed, lights (true | false).
+#   landed, lights (true | false), master_mode (nav | scm | stealth).
 # - `replies` (optional) what Jarvis answers: ok, skipped, failed. Placeholders {phrase},
 #   {action}, {reason}. A command without its own replies uses the top-level [replies].
 # - [[flow]] workflows: phrases, start, and [flow.nodes.<id>] steps of type if, action,
@@ -23,18 +23,14 @@ failed = ["Impossible : {reason}.", "Échec, {reason}."]
 
 [speech]
 enabled = true
-engine = "system"
-piper_voice = "fr_FR-tom-medium"
+engine = "auto"
+piper_voice = "fr_FR-siwis-medium"
 system_voice = "Microsoft Hortense Desktop (fr-FR)"
 volume = 1.0
 speed = 1.0
 say_ok = true
 say_skipped = true
 say_failed = true
-
-[[command]]
-phrases = ["mode quantique", "quantique"]
-action = "v_toggle_quantum_mode"
 
 [[command]]
 phrases = ["boucliers avant", "bouclier avant"]
@@ -186,7 +182,7 @@ si2 = [290.0, 330.0]
 
 [[flow]]
 name = "ping"
-phrases = ["ping", "ping radar", "scan"]
+phrases = ["ping", "ping radar", "scan", "radar"]
 start = "action"
 
 [flow.nodes.action]
@@ -207,3 +203,84 @@ outcome = "ok"
 action = [40.0, 40.0]
 echec = [280.0, 180.0]
 ok = [280.0, 40.0]
+
+[[flow]]
+name = "mode quantique"
+phrases = ["mode quantique", "quantique"]
+start = "si1"
+
+[flow.nodes.action]
+type = "action"
+action = "v_set_quantum_mode"
+ok = "ok"
+failed = "echec"
+
+[flow.nodes.action1]
+type = "action"
+action = "v_master_mode_set_nav"
+ok = "attente1"
+failed = "echec"
+
+[flow.nodes.action2]
+type = "action"
+action = "v_set_quantum_mode"
+ok = "ok"
+failed = "echec"
+
+[flow.nodes.attente1]
+type = "wait_state"
+timeout_ms = 10000
+ok = "action2"
+timeout = "echec"
+
+[flow.nodes.attente1.when]
+master_mode = "nav"
+
+[flow.nodes.echec]
+type = "reply"
+outcome = "failed"
+
+[flow.nodes.ok]
+type = "reply"
+outcome = "ok"
+
+[flow.nodes.si1]
+type = "if"
+then = "action"
+else = "action1"
+
+[flow.nodes.si1.when]
+master_mode = "nav"
+
+[flow.layout]
+action = [290.0, 200.0]
+action1 = [290.0, 340.0]
+action2 = [900.0, 600.0]
+attente1 = [560.0, 500.0]
+echec = [880.0, 350.0]
+ok = [1210.0, 220.0]
+si1 = [40.0, 200.0]
+
+[[flow]]
+name = "ATC Request"
+phrases = ["demande d'ouverture du hangar", "demande de décollage"]
+start = "action2"
+
+[flow.nodes.action2]
+type = "action"
+action = "v_atc_request"
+ok = "reponse1"
+failed = "reponse2"
+
+[flow.nodes.reponse1]
+type = "reply"
+outcome = "ok"
+
+[flow.nodes.reponse2]
+type = "reply"
+outcome = "failed"
+
+[flow.layout]
+action2 = [30.0, 120.0]
+reponse1 = [280.0, 40.0]
+reponse2 = [270.0, 290.0]

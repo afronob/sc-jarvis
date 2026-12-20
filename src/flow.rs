@@ -243,6 +243,14 @@ impl Flow {
                     }
                 }
             }
+            let whens: Vec<&When> = match node {
+                Node::If { when, .. } | Node::WaitState { when, .. } => vec![when],
+                Node::Switch { cases, .. } => cases.iter().map(|c| &c.when).collect(),
+                _ => vec![],
+            };
+            for w in whens {
+                w.validate().map_err(|e| anyhow::anyhow!("workflow {name:?}: node {id}: {e}"))?;
+            }
             match node {
                 Node::If { when, .. } if when.is_empty() => bail!("workflow {name:?}: node {id} has no condition"),
                 Node::Switch { cases, .. } if cases.is_empty() => bail!("workflow {name:?}: node {id} has no condition"),

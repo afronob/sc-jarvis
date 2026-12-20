@@ -56,7 +56,12 @@ fn main() {
             }
 
             let (ready, addr) = tokio::sync::oneshot::channel();
+            let fs_window = window.clone();
             let args = Args {
+                toggle_fullscreen: Some(std::sync::Arc::new(move || {
+                    let full = fs_window.is_fullscreen().unwrap_or(false);
+                    let _ = fs_window.set_fullscreen(!full);
+                })),
                 // Live when a passphrase is set (Réglages > Connexion au jeu); the game may
                 // start later, the connection keeps trying.
                 live: sc_jarvis::env_passphrase().is_some(),

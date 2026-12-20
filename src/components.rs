@@ -22,7 +22,20 @@ struct Spec {
     check: &'static str,
     /// (url, where the download goes, unzip into this folder or keep the file).
     files: &'static [(&'static str, &'static str, Unzip)],
-    essential: bool,
+    need: Need,
+    /// What happens without it, shown on the page.
+    without: &'static str,
+}
+
+/// How much jarvis needs a component.
+#[derive(Clone, Copy, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Need {
+    /// Voice commands don't work without it.
+    Required,
+    /// Works without it, but worse (Windows' own voice).
+    Recommended,
+    Optional,
 }
 
 #[derive(Clone, Copy)]
@@ -41,7 +54,8 @@ static SPECS: &[Spec] = &[
         size: 41 * MB,
         check: "third_party/models/vosk-model-small-fr-0.22",
         files: &[("https://alphacephei.com/vosk/models/vosk-model-small-fr-0.22.zip", "third_party/model.zip", Unzip::Into("third_party/models"))],
-        essential: true,
+        need: Need::Required,
+        without: "jarvis ne peut pas écouter le micro : seul le mode Texte fonctionne.",
     },
     Spec {
         id: "piper",
@@ -54,7 +68,8 @@ static SPECS: &[Spec] = &[
             "third_party/piper.zip",
             Unzip::Into("third_party"),
         )],
-        essential: true,
+        need: Need::Recommended,
+        without: "Jarvis parle avec la voix système de Windows (Hortense). Piper ne sert qu'avec au moins une voix.",
     },
     Spec {
         id: "voice-siwis",
@@ -66,7 +81,8 @@ static SPECS: &[Spec] = &[
             ("https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/fr/fr_FR/siwis/medium/fr_FR-siwis-medium.onnx", "third_party/piper-voices/fr_FR-siwis-medium.onnx", Unzip::No),
             ("https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/fr/fr_FR/siwis/medium/fr_FR-siwis-medium.onnx.json", "third_party/piper-voices/fr_FR-siwis-medium.onnx.json", Unzip::No),
         ],
-        essential: true,
+        need: Need::Recommended,
+        without: "avec Piper, il faut au moins une voix ; sinon la voix de Windows prend le relais.",
     },
     Spec {
         id: "voice-tom",
@@ -78,7 +94,8 @@ static SPECS: &[Spec] = &[
             ("https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/fr/fr_FR/tom/medium/fr_FR-tom-medium.onnx", "third_party/piper-voices/fr_FR-tom-medium.onnx", Unzip::No),
             ("https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/fr/fr_FR/tom/medium/fr_FR-tom-medium.onnx.json", "third_party/piper-voices/fr_FR-tom-medium.onnx.json", Unzip::No),
         ],
-        essential: false,
+        need: Need::Optional,
+        without: "une autre voix suffit.",
     },
     Spec {
         id: "voice-upmc",
@@ -90,7 +107,8 @@ static SPECS: &[Spec] = &[
             ("https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/fr/fr_FR/upmc/medium/fr_FR-upmc-medium.onnx", "third_party/piper-voices/fr_FR-upmc-medium.onnx", Unzip::No),
             ("https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/fr/fr_FR/upmc/medium/fr_FR-upmc-medium.onnx.json", "third_party/piper-voices/fr_FR-upmc-medium.onnx.json", Unzip::No),
         ],
-        essential: false,
+        need: Need::Optional,
+        without: "une autre voix suffit.",
     },
 ];
 
@@ -115,7 +133,8 @@ pub struct Component {
     pub label: &'static str,
     pub license: &'static str,
     pub size: u64,
-    pub essential: bool,
+    pub need: Need,
+    pub without: &'static str,
     pub installed: bool,
     pub installing: bool,
     /// Bytes received so far, while installing.
@@ -135,7 +154,8 @@ pub fn list() -> Vec<Component> {
                 label: s.label,
                 license: s.license,
                 size: s.size,
-                essential: s.essential,
+                need: s.need,
+                without: s.without,
                 installed: Path::new(s.check).exists(),
                 installing: job.running,
                 received: job.done + partial,
@@ -143,12 +163,6 @@ pub fn list() -> Vec<Component> {
             }
         })
         .collect()
-}
-
-/// True when jarvis can listen and talk with Piper: model, Piper and at least one voice.
-pub fn ready() -> bool {
-    let has = |id: &str| SPECS.iter().any(|s| s.id == id && Path::new(s.check).exists());
-    has("model") && has("piper") && SPECS.iter().any(|s| s.id.starts_with("voice-") && Path::new(s.check).exists())
 }
 
 /// Starts downloading `id` in the background. Errors if unknown or already running.

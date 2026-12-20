@@ -1,7 +1,11 @@
 //! Flight state read from telemetry frames, and the `when` conditions of commands.
 
+use std::sync::Arc;
+
 use serde::{Deserialize, Serialize};
 use sc_telemetry_proto::v1::{TelemetryStreamResponse, VehicleComponentDeploymentState, VehicleMasterMode};
+
+use crate::signals::{Check, CheckValue, Op, Reading};
 
 /// Deployment state of a mechanical part: landing gear, VTOL, transformation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -56,6 +60,15 @@ impl MasterMode {
         }
     }
 
+    /// The value the SDK's catalog uses for this mode.
+    pub fn catalog_id(self) -> &'static str {
+        match self {
+            Self::Nav => "navigation",
+            Self::Scm => "scm",
+            Self::Stealth => "stealth",
+        }
+    }
+
     pub fn french(self) -> &'static str {
         match self {
             Self::Nav => "NAV",
@@ -66,8 +79,12 @@ impl MasterMode {
 }
 
 /// What the commands can test. `None` means the game doesn't say (no vehicle, on foot…).
-#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+/// Equality ignores `frame`, so it changes only when one of the named parts does.
+#[derive(Debug, Clone, Default, Serialize)]
 pub struct FlightState {
+    /// The whole last frame, for the [`Check`]s on any catalog field. `None` in the mock.
+    #[serde(skip)]
+    pub frame: Option<Arc<TelemetryStreamResponse>>,
     pub vehicle: Option<String>,
     pub landed: Option<bool>,
     pub lights: Option<bool>,
@@ -80,13 +97,36 @@ pub struct FlightState {
     pub master_spooled: bool,
 }
 
+impl PartialEq for FlightState {
+    fn eq(&self, o: &Self) -> bool {
+        (&self.vehicle, self.landed, self.lights, self.gear, self.vtol, self.transformation, self.master_mode, self.master_spooled)
+            == (&o.vehicle, o.landed, o.lights, o.gear, o.vtol, o.transformation, o.master_mode, o.master_spooled)
+    }
+}
+
 impl FlightState {
+    /// The reading of a catalog field that this state names itself (gear, master mode…),
+    /// so the mock answers too; else `None`.
+    fn named(&self, field: &str) -> Option<Option<Reading>> {
+        let deploy = |d: Option<Deploy>| d.map(|d| Reading::Choice(serde_plain(&d)));
+        Some(match field {
+            "gear" => deploy(self.gear),
+            "vtol" => deploy(self.vtol),
+            "transformation" => deploy(self.transformation),
+            "is_landed" => self.landed.map(Reading::Bool),
+            "lights" => self.lights.map(Reading::Bool),
+            "master_mode" => self.master_mode.map(|m| Reading::Choice(m.catalog_id().into())),
+            _ => return None,
+        })
+    }
+
     pub fn from_frame(frame: Option<&TelemetryStreamResponse>) -> Self {
         let Some(vehicle) = frame.and_then(|f| f.vehicle.as_ref()).and_then(|v| v.state.as_ref()) else {
             return Self::default();
         };
         let flight = vehicle.flight.as_ref().and_then(|f| f.state.as_ref());
         Self {
+            frame: frame.map(|f| Arc::new(f.clone())),
             vehicle: Some(vehicle.name.clone()).filter(|n| !n.is_empty()),
             landed: flight.map(|f| f.is_landed),
             lights: Some(vehicle.lights_enabled),
@@ -151,11 +191,19 @@ pub struct When {
     /// nav, scm or stealth; met only once the ship has finished switching.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub master_mode: Option<MasterMode>,
+    /// Tests on any field of the SDK's catalog; all must pass.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub checks: Vec<Check>,
 }
 
 impl When {
     pub fn is_empty(&self) -> bool {
         self == &Self::default()
+    }
+
+    /// Every check names a known field with a fitting test.
+    pub fn validate(&self) -> Result<(), String> {
+        self.checks.iter().try_for_each(|c| c.validate().map(|_| ()))
     }
 
     /// `Err(reason)`, in French, when the state doesn't allow the command.
@@ -188,8 +236,54 @@ impl When {
                 _ => {}
             }
         }
+        for c in &self.checks {
+            // "is" on a part the state names: the reasons above, aware of moving parts.
+            if let Some(legacy) = c.legacy() {
+                legacy.check(state)?;
+                continue;
+            }
+            match state.named(&c.field) {
+                Some(reading) => c.check_reading(reading)?,
+                None => c.check(state.frame.as_deref())?,
+            }
+        }
         Ok(())
     }
+}
+
+impl Check {
+    /// The legacy condition for "is" on gear, VTOL, transformation, landed, lights or mode.
+    fn legacy(&self) -> Option<When> {
+        if self.op != Op::Is {
+            return None;
+        }
+        let text = || match &self.value { CheckValue::Text(t) => Some(t.as_str()), _ => None };
+        let flag = || match &self.value { CheckValue::Bool(b) => Some(*b), _ => None };
+        let deploy = || text().and_then(|t| serde_json::from_value::<Deploy>(serde_json::Value::String(t.into())).ok());
+        let mut w = When::default();
+        match self.field.as_str() {
+            "gear" => w.gear = Some(deploy()?),
+            "vtol" => w.vtol = Some(deploy()?),
+            "transformation" => w.transformation = Some(deploy()?),
+            "is_landed" => w.landed = Some(flag()?),
+            "lights" => w.lights = Some(flag()?),
+            "master_mode" => {
+                w.master_mode = Some(match text()? {
+                    "navigation" => MasterMode::Nav,
+                    "scm" => MasterMode::Scm,
+                    "stealth" => MasterMode::Stealth,
+                    _ => return None,
+                })
+            }
+            _ => return None,
+        }
+        Some(w)
+    }
+}
+
+/// A unit enum's serde name ("retracted").
+fn serde_plain<T: Serialize>(v: &T) -> String {
+    serde_json::to_value(v).ok().and_then(|v| v.as_str().map(str::to_owned)).unwrap_or_default()
 }
 
 /// `names`: the part as a subject ("le train") and after "état" ("du train").
@@ -234,6 +328,22 @@ mod tests {
         assert_eq!(parsed.master_mode, Some(MasterMode::Nav));
         assert!(toml::from_str::<When>("master_mode = \"cruise\"").is_err());
         assert_eq!(state(MasterMode::Nav, false).describe(), "mode NAV (en cours)");
+    }
+
+    #[test]
+    fn catalog_checks() {
+        let when: When = toml::from_str("checks = [{ field = \"gear\", op = \"is\", value = \"deployed\" }, { field = \"master_mode\", op = \"not\", value = \"stealth\" }]").unwrap();
+        assert!(when.validate().is_ok());
+        let ok = FlightState { gear: Some(Deploy::Deployed), master_mode: Some(MasterMode::Scm), master_spooled: true, ..Default::default() };
+        assert!(when.check(&ok).is_ok());
+        assert_eq!(when.check(&gear(Deploy::Deploying)).unwrap_err(), "le train est en cours de sortie");
+        let stealth = FlightState { master_mode: Some(MasterMode::Stealth), master_spooled: true, ..ok };
+        assert_eq!(when.check(&stealth).unwrap_err(), "mode (nav / scm / furtif) : furtif");
+        // A field only the frame carries: unknown without one.
+        let qt: When = toml::from_str("checks = [{ field = \"qt_state\", op = \"is\", value = \"idle\" }]").unwrap();
+        assert!(qt.check(&FlightState::default()).unwrap_err().starts_with("je ne connais pas"));
+        let bad: When = toml::from_str("checks = [{ field = \"nope\", op = \"is\", value = true }]").unwrap();
+        assert!(bad.validate().is_err());
     }
 
     #[test]

@@ -110,6 +110,9 @@
   .combo-opt.active { background: #3ee0ff1f; color: var(--accent); box-shadow: inset 2px 0 var(--accent); }
   .combo-opt.cur { font-weight: 700; }
   .combo-opt.custom { font-family: inherit; color: var(--accent); }
+  .combo-opt.lab { font-family: inherit; font-size: 13px; }
+  .combo-opt small, .act .name small { display: block; font: 11px var(--mono); color: var(--muted); }
+  .act-desc { margin: -4px 0 8px; } .act-desc b { color: var(--text, #dfefff); } .act-desc div { font-size: 11px; opacity: .8; }
   .cmd-row .hold { width: 90px; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; align-items: center; }
   .chip {
@@ -233,12 +236,44 @@
   button.armed, button.armed:hover:not(:disabled) {
     background: var(--err); border-color: var(--err); color: #fff; box-shadow: 0 0 14px -2px #ff5d6e99;
   }
+  .game-grid { display: flex; flex-wrap: wrap; gap: 10px 32px; margin: 4px 0 12px; }
+  .game-grid > div { display: flex; flex-direction: column; }
+  .game-grid .hint { margin: 0; }
+  .game-grid b { font: 600 15px var(--head); letter-spacing: .04em; }
+  .game-grid b.ok { color: var(--ok); } .game-grid b.warn { color: var(--warn); } .game-grid b.err { color: var(--err); }
   .pass-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0; }
   .pass-form input { flex: 1; min-width: 220px; max-width: 420px; }
   #pass-state.ok { color: var(--ok); } #pass-state.warn { color: var(--warn); }
+  .setup { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; padding: 24px; overflow: auto;
+    background: radial-gradient(ellipse 80% 60% at 50% 0%, #0e3346ee, #05090df5 70%); backdrop-filter: blur(6px); }
+  .setup-box { width: min(760px, 100%); padding: 28px 30px; border: 1px solid var(--line-hi); background: var(--corners), linear-gradient(180deg, var(--panel2), var(--panel)); box-shadow: 0 30px 80px #000c, 0 0 40px -20px var(--glow); }
+  .setup h1 { display: flex; align-items: center; gap: 12px; margin: 0 0 18px; font: 600 22px var(--head); letter-spacing: .14em; text-transform: uppercase; }
+  .setup h1 svg { width: 32px; height: 32px; }
+  .setup h2 { font: 600 15px var(--head); letter-spacing: .12em; text-transform: uppercase; color: var(--accent); margin: 0 0 8px; }
+  .setup p { margin: 0 0 12px; }
+  .setup-steps { display: flex; gap: 8px; list-style: none; padding: 0; margin: 0 0 22px; counter-reset: s; }
+  .setup-steps li { flex: 1; padding: 8px 10px; border-top: 2px solid var(--line-hi); color: var(--muted); font: 500 12px var(--head); letter-spacing: .08em; text-transform: uppercase; counter-increment: s; }
+  .setup-steps li::before { content: counter(s) " · "; }
+  .setup-steps li.done { border-color: var(--ok); color: var(--ok); }
+  .setup-steps li.cur { border-color: var(--accent); color: var(--accent); }
+  .setup section { display: none; }
+  .setup section.cur { display: block; }
+  .setup-nav { display: flex; gap: 10px; align-items: center; justify-content: flex-end; margin-top: 20px; }
+  .setup-nav .hint { flex: 1; margin: 0; }
+  .setup-connect { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin: 16px 0 4px; }
+  .setup-connect .ok { color: var(--ok); } .setup-connect .err { color: var(--err); }
   .comp-list { display: grid; gap: 6px; }
   .comp { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding: 8px 12px; border: 1px solid var(--line); border-left: 2px solid var(--warn); background: #060c12b3; }
   .comp.ok { border-left-color: var(--ok); }
+  .comp.need-required { border-left-color: var(--err); }
+  .comp.need-optional { border-left-color: var(--line-hi); }
+  .comp-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .need { font: 600 10px var(--head); letter-spacing: .1em; text-transform: uppercase; padding: 2px 6px; border: 1px solid; }
+  .need.err { color: var(--err); border-color: #ff5d6e66; background: var(--err-bg); }
+  .need.warn { color: var(--warn); border-color: #ffb64855; background: var(--warn-bg); }
+  .need.opt { color: var(--muted); border-color: var(--line-hi); }
+  .comp-main .without { color: #9fb3c0; }
+  .legacy.info { border-color: #3ee0ff40; border-left-color: var(--accent); background: #3ee0ff0d; color: var(--ink); }
   .comp-main { flex: 1; min-width: 240px; display: flex; flex-direction: column; }
   .comp-main .hint { margin: 0; }
   .comp-state { display: flex; align-items: center; gap: 10px; }
@@ -305,6 +340,15 @@
   .wf-insp > label { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--muted); margin-bottom: 8px; }
   .wf-insp > label > input, .wf-insp > label > select, .wf-insp > label > textarea { width: 100%; }
   .wf-insp .when { margin-top: 0; }
+  .cond { display: grid; gap: 6px; margin: 6px 0; }
+  .cond-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px; border: 1px solid var(--line); background: #0b151c; }
+  .cond-row select, .cond-row input { min-width: 0; flex: 1 1 140px; }
+  .cond-row input[type=number] { flex: 0 1 100px; }
+  .cond-row select[title=Comparaison] { flex: 0 0 auto; }
+  .cond-row .unit { color: var(--muted); }
+  .cond-row .now { flex-basis: 100%; font-size: 11px; color: var(--accent); }
+  .cond-row .icon { margin-left: auto; }
+  .cond-add { justify-self: start; }
   .t-if, .t-switch, .t-wait, .t-wait_state { color: var(--warn); } .t-action { color: var(--accent); } .t-say, .t-reply { color: var(--ok); }
   .wf-insp h2.t-if, .wf-insp h2.t-switch, .wf-insp h2.t-wait, .wf-insp h2.t-wait_state { color: var(--warn); }
   .wf-insp h2.t-say, .wf-insp h2.t-reply { color: var(--ok); }
@@ -333,10 +377,10 @@
 
 <div class="jbar" id="jbar">
   <span class="dot"></span><b>Jarvis</b>
-  <select id="j-mode" title="Où jarvis envoie les actions">
-    <option value="mock">Mock</option>
+  <select id="j-mode" title="Où jarvis envoie les actions" autocomplete="off">
+    <option value="live" selected>Jeu</option>
     <option value="dry_run">Jeu, à blanc</option>
-    <option value="live">Jeu</option>
+    <option value="mock">Mock (sans le jeu)</option>
   </select>
   <select id="j-input" title="Comment jarvis entend les phrases">
     <option value="microphone">Micro</option>
@@ -383,19 +427,41 @@
       </div>
       <div id="tab-settings" hidden>
         <section class="settings">
-          <h2>Composants vocaux</h2>
-          <p class="hint">Téléchargés depuis leurs sources officielles (alphacephei, GitHub, Hugging Face), chacun sous sa propre licence.</p>
+          <h2>Composants vocaux <button id="setup-again" type="button" class="icon" title="Rouvrir l'assistant d'initialisation">Assistant…</button></h2>
+          <p class="hint">Téléchargés depuis leurs sources officielles (alphacephei, GitHub, Hugging Face), chacun sous sa propre licence. Seul le modèle Vosk est obligatoire pour la commande vocale ; Piper et une voix donnent à Jarvis une voix naturelle, sinon il utilise celle de Windows.</p>
           <div id="comp-list" class="comp-list"></div>
         </section>
         <section class="settings">
           <h2>Connexion au jeu <span id="pass-state" class="hint"></span></h2>
-          <p class="hint">La passphrase de la télémétrie du jeu (Options &gt; Comms, FOIP, VR &amp; Head Tracking). Elle est enregistrée dans le fichier .env du projet, ignoré par git, et n'est jamais réaffichée ici.</p>
+          <p class="hint">La passphrase de la télémétrie du jeu (Options &gt; Comms, FOIP, VR &amp; Head Tracking). Elle est enregistrée dans le fichier .env du dossier de données et n'est jamais réaffichée ici.</p>
           <form id="pass-form" class="pass-form" autocomplete="off">
             <input id="pass-input" type="password" placeholder="nouvelle passphrase" aria-label="Passphrase du jeu" autocomplete="new-password">
             <button id="pass-save" class="primary" type="submit">Enregistrer la passphrase</button>
             <button id="pass-clear" class="danger" type="button">Effacer</button>
           </form>
-          <div class="hint">S'applique au prochain démarrage de jarvis (Redémarrer). Le BO lancé en --live la relit à son prochain lancement.</div>
+          <div class="hint">Après un changement : « Se connecter » ci-dessous, et Redémarrer jarvis s'il tourne.</div>
+        </section>
+        <section class="settings">
+          <h2>Jeu et actions</h2>
+          <div class="game-grid">
+            <div><span class="hint">État du jeu</span><b id="g-status">…</b></div>
+            <div><span class="hint">Actions connues</span><b id="g-actions">…</b></div>
+            <div><span class="hint">Liste lue sur le jeu le</span><b id="g-saved">…</b></div>
+            <div><span class="hint">Libellés des actions</span><b id="g-labels">…</b></div>
+          </div>
+          <div class="pass-form">
+            <button id="g-update" class="primary" type="button">Mettre à jour les actions</button>
+            <button id="g-connect" type="button">Se connecter au jeu</button>
+          </div>
+          <p class="hint">Les noms des actions viennent de l'écran des raccourcis de votre jeu installé (Data.p4k), en français, et en anglais pour les actions que la traduction du jeu n'a pas encore. Les actions dépendent de la version du jeu : mettez la liste à jour après chaque mise à jour de Star Citizen. Une action qui n'existe plus est signalée en ambre dans les workflows.</p>
+        </section>
+        <section class="settings">
+          <h2>À propos</h2>
+          <div class="game-grid">
+            <div><span class="hint">SC Jarvis</span><b id="a-version">…</b></div>
+            <div><span class="hint">Star Citizen SDK</span><b id="a-sdk">…</b></div>
+          </div>
+          <p class="hint">Version du SDK compilée dans cette build (tag de <code>cig-oss/starcitizen-sdk</code>, fixé dans Cargo.toml). Si une mise à jour du jeu change le protocole de télémétrie, la connexion échoue : il faut une nouvelle version de SC Jarvis basée sur le tag correspondant.</p>
         </section>
         <section class="settings">
           <h2>Voix de Jarvis <span id="voice-sum" class="hint"></span></h2>
@@ -434,7 +500,7 @@
             <div class="wf-insp" id="wf-insp"></div>
           </div>
           <div class="msgs" id="wf-msgs"></div>
-          <div class="hint">Glisser l'en-tête d'un nœud pour le déplacer (ou flèches du clavier). Tirer depuis un point de sortie vers un nœud pour les relier, vers le vide pour couper le lien. Les liens se règlent aussi à droite. Maj+clic ou Ctrl+clic : sélection multiple ; Ctrl+C / Ctrl+V : copier-coller des nœuds, y compris d'un workflow à l'autre.</div>
+          <div class="hint">Glisser l'en-tête d'un nœud pour le déplacer (ou flèches du clavier). Tirer depuis un point de sortie vers un nœud pour les relier, vers le vide pour couper le lien. Les liens se règlent aussi à droite. Maj+clic ou Ctrl+clic : sélection multiple ; Ctrl+C / Ctrl+V : copier-coller des nœuds, y compris d'un workflow à l'autre ; Suppr ou Retour arrière : supprimer la sélection.</div>
         </div>
       </div>
     </div>
@@ -474,6 +540,38 @@
 </section>
 
 <datalist id="action-names"></datalist>
+<div id="setup" class="setup" hidden role="dialog" aria-modal="true" aria-labelledby="setup-title">
+  <div class="setup-box">
+    <h1 id="setup-title"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="13" fill="none" stroke="#3ee0ff" stroke-width="1.5" stroke-dasharray="6 3" opacity=".7"/><circle cx="16" cy="16" r="8" fill="none" stroke="#3ee0ff" stroke-width="2"/><circle cx="16" cy="16" r="3" fill="#3ee0ff"/></svg>Initialisation de Jarvis</h1>
+    <ol class="setup-steps" id="setup-steps">
+      <li data-step="0">Composants vocaux</li>
+      <li data-step="1">Passphrase du jeu</li>
+      <li data-step="2">Actions du jeu</li>
+    </ol>
+    <section data-step="0">
+      <h2>1. Composants vocaux</h2>
+      <p>Jarvis a besoin du modèle de reconnaissance vocale pour vous entendre. Piper et une voix lui donnent une voix naturelle ; sans eux, il parle avec la voix de Windows.</p>
+      <div id="setup-comps" class="comp-list"></div>
+      <div class="setup-nav"><span class="hint" id="setup-comps-hint"></span><button id="setup-next0" class="primary">Continuer</button></div>
+    </section>
+    <section data-step="1">
+      <h2>2. Passphrase du jeu</h2>
+      <p>Dans Star Citizen : <b>Options &gt; Comms, FOIP, VR &amp; Head Tracking</b>, réglez <b>Game Telemetry</b> et <b>Game Telemetry Actions</b> sur <b>Oui</b>, puis copiez la <b>Game Telemetry Passphrase</b>.</p>
+      <form id="setup-pass-form" class="pass-form" autocomplete="off">
+        <input id="setup-pass" type="password" placeholder="passphrase du jeu" aria-label="Passphrase du jeu" autocomplete="new-password">
+        <button class="primary" type="submit">Enregistrer</button>
+      </form>
+      <p class="hint" id="setup-pass-state"></p>
+      <div class="setup-nav"><button id="setup-back1">Retour</button><button id="setup-next1" class="primary">Continuer</button></div>
+    </section>
+    <section data-step="2">
+      <h2>3. Récupérer les actions du jeu</h2>
+      <p>La liste des actions que Jarvis peut déclencher vient du jeu lui-même, et dépend de sa version. Lancez <b>Star Citizen</b> jusqu'au menu principal ou dans l'univers, puis connectez-vous.</p>
+      <div class="setup-connect"><button id="setup-connect" class="primary">Se connecter au jeu</button><span id="setup-connect-out" class="hint"></span></div>
+      <div class="setup-nav"><button id="setup-back2">Retour</button><button id="setup-done" class="primary" disabled>Terminer</button></div>
+    </section>
+  </div>
+</div>
 <div id="toast"></div>
 
 <script>
@@ -484,24 +582,149 @@ let uid = 0;
 /** Commands whose "condition et réponses" block is open, kept across re-renders. */
 const openMore = new Set();
 
-const DEPLOY = [["", "peu importe"], ["retracted", "rentré"], ["deploying", "en sortie"], ["deployed", "sorti"], ["retracting", "en rentrée"]];
-const BOOL = (yes, no) => [["", "peu importe"], ["true", yes], ["false", no]];
-const WHEN_FIELDS = [
-  ["gear", "Train", DEPLOY],
-  ["landed", "Vaisseau", BOOL("posé", "en vol")],
-  ["lights", "Feux", BOOL("allumés", "éteints")],
-  ["vtol", "VTOL", DEPLOY],
-  ["transformation", "Transformation", DEPLOY],
-  ["master_mode", "Mode", [["", "peu importe"], ["nav", "NAV"], ["scm", "SCM"], ["stealth", "furtif"]]],
-];
-const OUTCOMES = [["ok", "Action réalisée"], ["skipped", "Condition non remplie"], ["failed", "Échec"]];
-
-/** Short French summary of a `when` object, or "". */
-function describeWhen(when) {
-  return WHEN_FIELDS.filter(([k]) => when && when[k] != null)
-    .map(([k, label, opts]) => `${label.toLowerCase()} ${opts.find(([v]) => v === String(when[k]))?.[1] ?? when[k]}`)
-    .join(", ");
+// ---- Conditions: tests on the SDK's field catalog (GET /api/signals).
+// A condition is { checks: [{ field, op, value }] }; every check must pass.
+const sig = { groups: [], list: [], byId: new Map(), current: {} };
+async function loadSignals() {
+  try {
+    const r = await api("GET", "/api/signals");
+    sig.groups = r.groups;
+    sig.list = r.signals;
+    sig.byId = new Map(r.signals.map((x) => [x.id, x]));
+    sig.current = r.current;
+  } catch { /* the editor falls back to raw ids */ }
 }
+const OPS = {
+  bool: [["is", "est"]],
+  choice: [["is", "est"], ["not", "n'est pas"]],
+  number: [["below", "<"], ["above", ">"], ["is", "="], ["not", "≠"]],
+  text: [["is", "est"], ["not", "n'est pas"], ["contains", "contient"]],
+};
+/** Old `when` keys (gear = "deployed"…) -> checks, in place. */
+const LEGACY = { gear: "gear", vtol: "vtol", transformation: "transformation", landed: "is_landed", lights: "lights", master_mode: "master_mode" };
+function normWhen(w) {
+  w ||= {};
+  w.checks ||= [];
+  for (const [key, field] of Object.entries(LEGACY)) {
+    if (w[key] == null) continue;
+    let value = w[key];
+    if (key === "master_mode") value = { nav: "navigation" }[value] || value;
+    w.checks.push({ field, op: "is", value });
+    delete w[key];
+  }
+  return w;
+}
+const whenEmpty = (w) => !w || !(w.checks || []).length;
+function checkValueText(s, value) {
+  if (!s) return String(value);
+  if (s.kind === "number") return `${String(value).replace(".", ",")}${s.unit ? " " + s.unit : ""}`;
+  if (s.kind === "text") return `« ${value} »`;
+  return s.values.find((v) => v.id === String(value))?.label ?? String(value);
+}
+function describeCheck(c) {
+  const s = sig.byId.get(c.field);
+  const label = s ? s.label : c.field;
+  const op = { is: s?.kind === "number" ? "=" : ":", not: s?.kind === "number" ? "≠" : "n'est pas", below: "<", above: ">", contains: "contient" }[c.op];
+  return `${label} ${op} ${checkValueText(s, c.value)}`;
+}
+/** Short French summary of a condition, or "". */
+function describeWhen(when) {
+  return (when?.checks || []).map(describeCheck).join(", ");
+}
+const defaultCheck = (s) => ({
+  field: s.id,
+  op: OPS[s.kind][0][0],
+  value: s.kind === "bool" ? true : s.kind === "choice" ? s.values[0]?.id : s.kind === "number" ? 0 : "",
+});
+
+/**
+ * Condition editor: one row per check, each built from chained selects
+ * (category -> field -> comparison -> value). `onChange` runs after each edit.
+ */
+function whenEditor(target, onChange) {
+  normWhen(target);
+  const box = document.createElement("div");
+  box.className = "cond";
+  const row = (check, i) => {
+    const r = document.createElement("div");
+    r.className = "cond-row";
+    const s = check && sig.byId.get(check.field);
+    const group = document.createElement("select");
+    group.title = "Catégorie";
+    group.append(new Option("Catégorie…", ""));
+    for (const g of sig.groups) group.append(new Option(g, g));
+    group.value = s?.group || "";
+    const field = document.createElement("select");
+    field.title = "Information du jeu";
+    const fillFields = () => {
+      field.replaceChildren(new Option("Information…", ""));
+      for (const x of sig.list.filter((x) => x.group === group.value)) field.append(new Option(x.label, x.id));
+      field.hidden = !group.value;
+    };
+    fillFields();
+    if (check && !s) field.append(new Option(check.field + " (inconnu)", check.field));
+    field.value = check?.field || "";
+    group.onchange = () => { fillFields(); field.focus(); };
+    field.onchange = () => {
+      const x = sig.byId.get(field.value);
+      if (!x) return;
+      if (check) target.checks[i] = defaultCheck(x);
+      else target.checks.push(defaultCheck(x));
+      onChange();
+    };
+    r.append(group, field);
+    if (check && s) {
+      const op = document.createElement("select");
+      op.title = "Comparaison";
+      for (const [v, t] of OPS[s.kind]) op.append(new Option(t, v));
+      op.value = check.op;
+      op.hidden = s.kind === "bool";
+      op.onchange = () => { check.op = op.value; onChange(); };
+      let value;
+      if (s.kind === "bool" || s.kind === "choice") {
+        value = document.createElement("select");
+        for (const v of s.values) value.append(new Option(v.label, v.id));
+        value.value = String(check.value);
+        value.onchange = () => { check.value = s.kind === "bool" ? value.value === "true" : value.value; onChange(); };
+      } else {
+        value = document.createElement("input");
+        value.type = s.kind === "number" ? "number" : "text";
+        if (s.kind === "number") value.step = "any";
+        value.value = check.value;
+        value.onchange = () => {
+          if (s.kind === "number") {
+            const v = parseFloat(value.value);
+            if (!Number.isFinite(v)) { value.value = check.value; return; }
+            check.value = v;
+          } else check.value = value.value;
+          onChange();
+        };
+      }
+      value.title = "Valeur";
+      r.append(op, value);
+      if (s.unit && s.kind === "number") r.append(Object.assign(document.createElement("span"), { className: "unit", textContent: s.unit }));
+      const now = sig.current[s.id];
+      if (now != null) r.append(Object.assign(document.createElement("span"), { className: "now", textContent: `actuellement : ${now}`, title: "Valeur lue dans le jeu" }));
+    }
+    if (check) {
+      const del = Object.assign(document.createElement("button"), { type: "button", className: "icon danger", textContent: "✕", title: "Retirer ce critère" });
+      del.onclick = () => { target.checks.splice(i, 1); onChange(); };
+      r.append(del);
+    }
+    return r;
+  };
+  target.checks.forEach((c, i) => box.append(row(c, i)));
+  if (!target.checks.length) box.append(row(null));
+  else {
+    const add = Object.assign(document.createElement("button"), { type: "button", className: "cond-add", textContent: "+ Critère" });
+    add.onclick = () => { add.replaceWith(row(null)); };
+    box.append(add);
+  }
+  if (!sig.list.length) box.append(Object.assign(document.createElement("div"), { className: "hint", textContent: "Liste des informations du jeu indisponible." }));
+  return box;
+}
+
+const OUTCOMES = [["ok", "Action réalisée"], ["skipped", "Condition non remplie"], ["failed", "Échec"]];
 
 /** Three textareas (ok / skipped / failed), one reply per line, editing `replies` in place. */
 function repliesEditor(replies, placeholder) {
@@ -571,16 +794,18 @@ async function load() {
     const s = await api("GET", "/api/state");
     state.table = fromServer(s.config);
     renderVoice();
-    state.actions = s.actions;
+    setActions(s.actions);
     $("#log-path").textContent = s.log_path;
     state.mode = s.mode;
     $("#path").textContent = s.config_path;
     const mode = $("#mode");
     mode.textContent = { mock: "mock", game: "jeu connecté", offline: "hors ligne (actions.json)" }[s.mode];
     mode.className = "badge " + s.mode;
-    $("#refresh").disabled = s.mode === "offline";
     setDirty(false);
     render();
+    await loadSignals();
+    setup.loaded = true;
+    renderSetup();
   } catch (e) {
     toast("Chargement impossible : " + e.message, true);
   }
@@ -592,12 +817,18 @@ function fromServer(t) {
     min_confidence: t.min_confidence,
     replies: t.replies || {},
     speech: t.speech || {},
-    command: t.command.map((c) => ({ ...c, when: c.when || {}, replies: c.replies || {}, _id: ++uid })),
+    command: t.command.map((c) => ({ ...c, when: normWhen(c.when), replies: c.replies || {}, _id: ++uid })),
     flow: (t.flow || []).map(flowFromServer),
   };
 }
 
 const actionMap = () => new Map(state.actions.map((a) => [a.name, a]));
+/** Game's group and label when the install provides them, else the raw category and id. */
+const actGroup = (a) => a.group || a.category || "autres";
+const actLabel = (name) => state.actions.find((a) => a.name === name)?.label || "";
+function setActions(list) {
+  state.actions = list.sort((a, b) => actGroup(a).localeCompare(actGroup(b), "fr") || (a.label || a.name).localeCompare(b.label || b.name, "fr"));
+}
 
 /** Phrase -> number of uses, to flag duplicates (the server refuses them too). */
 function phraseUses() {
@@ -721,13 +952,14 @@ function actionPicker(value, onChange, className = "") {
     const raw = fresh ? "" : input.value.trim();
     const words = raw.toLowerCase().split(/\s+/).filter(Boolean);
     const found = state.actions.filter((a) => {
-      const hay = `${a.name} ${a.category}`.toLowerCase();
+      const hay = `${a.name} ${a.category} ${a.label || ""} ${a.description || ""} ${a.group || ""}`.toLowerCase();
       return words.every((w) => hay.includes(w));
     });
     list.replaceChildren();
     options = [];
-    const option = (val, text, cls) => {
-      const el = Object.assign(document.createElement("div"), { className: "combo-opt " + cls, textContent: text, id: `${listId}-${options.length}` });
+    const option = (val, text, cls, sub = "", tip = "") => {
+      const el = Object.assign(document.createElement("div"), { className: "combo-opt " + cls, textContent: text, id: `${listId}-${options.length}`, title: tip });
+      if (sub) el.append(Object.assign(document.createElement("small"), { textContent: sub }));
       el.setAttribute("role", "option");
       el.setAttribute("aria-selected", String(val === value));
       el.onmousedown = (e) => { e.preventDefault(); commit(val); };
@@ -736,11 +968,11 @@ function actionPicker(value, onChange, className = "") {
     };
     let cat = null;
     for (const a of found) {
-      if (a.category !== cat) {
-        cat = a.category;
-        list.append(Object.assign(document.createElement("div"), { className: "combo-cat", textContent: cat || "autres" }));
+      if (actGroup(a) !== cat) {
+        cat = actGroup(a);
+        list.append(Object.assign(document.createElement("div"), { className: "combo-cat", textContent: cat }));
       }
-      option(a.name, a.name + (a.holdable ? " ⏱" : ""), a.name === value ? "cur" : "");
+      option(a.name, (a.label || a.name) + (a.holdable ? " ⏱" : ""), (a.name === value ? "cur" : "") + (a.label ? " lab" : ""), a.label ? a.name : "", a.description || "");
     }
     if (raw && !state.actions.some((a) => a.name === raw)) option(raw, `Utiliser « ${raw} » (hors liste)`, "custom");
     if (!options.length) list.append(Object.assign(document.createElement("div"), { className: "combo-cat", textContent: "Aucune action" }));
@@ -860,23 +1092,7 @@ function renderCommand(c, actions, uses) {
     cond ? `si ${cond}` : "toujours",
     nReplies ? `${nReplies} réponse${nReplies > 1 ? "s" : ""}` : "réponses par défaut",
   ].join(" · ");
-  const when = document.createElement("div");
-  when.className = "when";
-  for (const [key, label, opts] of WHEN_FIELDS) {
-    const l = document.createElement("label");
-    l.textContent = label;
-    const sel = document.createElement("select");
-    for (const [v, text] of opts) sel.append(new Option(text, v));
-    sel.value = c.when[key] == null ? "" : String(c.when[key]);
-    sel.onchange = () => {
-      if (sel.value === "") delete c.when[key];
-      else c.when[key] = sel.value === "true" ? true : sel.value === "false" ? false : sel.value;
-      setDirty(true);
-      render();
-    };
-    l.append(sel);
-    when.append(l);
-  }
+  const when = whenEditor(c.when, () => { setDirty(true); render(); });
   const hint = document.createElement("div");
   hint.className = "hint";
   hint.textContent = "Si la condition n'est pas remplie, rien n'est envoyé au jeu et Jarvis répond « Condition non remplie ». Laissez vide pour utiliser les réponses par défaut.";
@@ -905,9 +1121,9 @@ function renderActions() {
   }
   let cat = null;
   for (const a of state.actions) {
-    if (q && !a.name.toLowerCase().includes(q) && !a.category.toLowerCase().includes(q)) continue;
-    if (a.category !== cat) {
-      cat = a.category;
+    if (q && !`${a.name} ${a.category} ${a.label || ""} ${a.description || ""} ${a.group || ""}`.toLowerCase().includes(q)) continue;
+    if (actGroup(a) !== cat) {
+      cat = actGroup(a);
       const h = document.createElement("div");
       h.className = "cat";
       h.textContent = cat;
@@ -917,8 +1133,9 @@ function renderActions() {
     row.className = "act";
     const n = count.get(a.name) || 0;
     row.innerHTML = `<span class="name"></span><span class="n"></span>`;
-    row.querySelector(".name").textContent = a.name + (a.holdable ? " ⏱" : "");
-    row.querySelector(".name").title = a.name + (a.holdable ? " (maintenable)" : "");
+    row.querySelector(".name").textContent = (a.label || a.name) + (a.holdable ? " ⏱" : "");
+    if (a.label) row.querySelector(".name").append(Object.assign(document.createElement("small"), { textContent: a.name }));
+    row.querySelector(".name").title = [a.label, a.name + (a.holdable ? " (maintenable)" : ""), a.description].filter(Boolean).join("\n");
     row.querySelector(".n").textContent = n ? `${n} phrase${n > 1 ? "s" : ""}` : "";
     const b = document.createElement("button");
     b.className = "icon";
@@ -1127,9 +1344,9 @@ function freeId(flow, base) {
 function flowFromServer(f) {
   const nodes = f.nodes || {};
   for (const n of Object.values(nodes)) {
-    if ((n.type === "if" || n.type === "wait_state") && !n.when) n.when = {};
+    if (n.type === "if" || n.type === "wait_state") n.when = normWhen(n.when);
     if ((n.type === "say" || n.type === "reply") && !n.text) n.text = [];
-    if (n.type === "switch") n.cases = (n.cases || []).map((c) => ({ ...c, when: c.when || {} }));
+    if (n.type === "switch") n.cases = (n.cases || []).map((c) => ({ ...c, when: normWhen(c.when) }));
   }
   return { name: f.name || "", phrases: f.phrases || [], start: f.start, nodes, layout: f.layout || {} };
 }
@@ -1159,8 +1376,8 @@ function commandToFlow(c) {
   };
   if (c.hold_ms) nodes.action.hold_ms = c.hold_ms;
   let start = "action";
-  if (Object.keys(c.when).length) {
-    nodes.condition = { type: "if", when: { ...c.when }, then: "action", else: "ignoree" };
+  if (!whenEmpty(c.when)) {
+    nodes.condition = { type: "if", when: structuredClone(c.when), then: "action", else: "ignoree" };
     nodes.ignoree = reply("skipped", c.replies.skipped);
     start = "condition";
   }
@@ -1203,7 +1420,7 @@ function nodeSummary(n) {
   switch (n.type) {
     case "if": return cond ? `si ${cond}` : "condition à définir";
     case "switch": return `${n.cases.length} condition${n.cases.length > 1 ? "s" : ""}, dans l'ordre`;
-    case "action": return (n.action || "action à choisir") + (n.hold_ms ? ` · ${n.hold_ms} ms` : "");
+    case "action": return (n.action ? actLabel(n.action) || n.action : "action à choisir") + (n.hold_ms ? ` · ${n.hold_ms} ms` : "");
     case "wait": return `${n.ms ?? 0} ms`;
     case "wait_state": return `${cond || "état à définir"} · max ${n.timeout_ms ?? 5000} ms`;
     case "say": return n.text[0] ? `« ${n.text[0]} »` : "texte à écrire";
@@ -1229,9 +1446,9 @@ function flowProblems(flow, actions, uses) {
       else if (state.actions.length && !a) out.push(["warn", at + "action absente de la liste du jeu.", id]);
       if (n.hold_ms != null && a && !a.holdable) out.push(["warn", at + "action non maintenable, le jeu refusera le maintien.", id]);
     }
-    if ((n.type === "if" || n.type === "wait_state") && !Object.keys(n.when).length) out.push(["err", at + "aucune condition.", id]);
+    if ((n.type === "if" || n.type === "wait_state") && whenEmpty(n.when)) out.push(["err", at + "aucune condition.", id]);
     if (n.type === "switch" && !n.cases.length) out.push(["err", at + "aucune condition.", id]);
-    if (n.type === "switch" && n.cases.some((c) => !Object.keys(c.when).length)) out.push(["err", at + "une condition est vide.", id]);
+    if (n.type === "switch" && n.cases.some((c) => whenEmpty(c.when))) out.push(["err", at + "une condition est vide.", id]);
     if (n.type === "wait" && !(n.ms >= 0 && n.ms <= 60000)) out.push(["err", at + "durée entre 0 et 60000 ms.", id]);
     if (n.type === "wait_state" && !(n.timeout_ms >= 1 && n.timeout_ms <= 60000)) out.push(["err", at + "délai entre 1 et 60000 ms.", id]);
     if (n.type === "say" && !n.text.length) out.push(["err", at + "aucun texte.", id]);
@@ -1644,14 +1861,28 @@ function renameNode(flow, from, to) {
 }
 
 function deleteNode(flow, id) {
-  if (Object.keys(flow.nodes).length === 1) { toast("Un workflow a au moins un nœud.", true); return; }
-  if (flow.start === id) { toast("C'est le nœud de départ : choisissez d'abord un autre départ.", true); return; }
-  delete flow.nodes[id];
-  delete flow.layout[id];
-  for (const n of Object.values(flow.nodes)) for (const [p] of nodePorts(n)) if (getPort(n, p) === id) setPort(n, p, null);
+  deleteNodes(flow, [id]);
+}
+
+/** Deletes nodes and the links to them. Keeps the start node and at least one node. */
+function deleteNodes(flow, ids) {
+  ids = ids.filter((id) => flow.nodes[id]);
+  const kept = ids.includes(flow.start);
+  ids = ids.filter((id) => id !== flow.start);
+  if (!ids.length) {
+    toast(kept ? "C'est le nœud de départ : choisissez d'abord un autre départ." : "Un workflow a au moins un nœud.", true);
+    return;
+  }
+  for (const id of ids) {
+    delete flow.nodes[id];
+    delete flow.layout[id];
+  }
+  for (const n of Object.values(flow.nodes)) for (const [p] of nodePorts(n)) if (ids.includes(getPort(n, p))) setPort(n, p, null);
   setSel(null);
   setDirty(true);
   render();
+  const k = ids.length;
+  toast(`${k} nœud${k > 1 ? "s" : ""} supprimé${k > 1 ? "s" : ""}` + (kept ? " (le nœud de départ est gardé)" : "") + ". « Recharger » annule tant que rien n'est enregistré.");
 }
 
 /** "+" of the game actions list: a node in the open workflow, or a new workflow if there is none. */
@@ -1749,28 +1980,9 @@ function renderInspector(flow) {
   const idIn = field("Identifiant", input({ type: "text", value: id }));
   idIn.onchange = () => { if (renameNode(flow, id, idIn.value.trim())) changed(); else idIn.value = id; };
 
-  const whenEditor = (target) => {
-    const when = document.createElement("div");
-    when.className = "when";
-    for (const [key, label, opts] of WHEN_FIELDS) {
-      const l = document.createElement("label");
-      l.textContent = label;
-      const sel = document.createElement("select");
-      for (const [v, text] of opts) sel.append(new Option(text, v));
-      sel.value = target[key] == null ? "" : String(target[key]);
-      sel.onchange = () => {
-        if (sel.value === "") delete target[key];
-        else target[key] = sel.value === "true" ? true : sel.value === "false" ? false : sel.value;
-        changed();
-      };
-      l.append(sel);
-      when.append(l);
-    }
-    return when;
-  };
   if (n.type === "if" || n.type === "wait_state") {
-    box.append(whenEditor(n.when));
-    box.append(Object.assign(document.createElement("div"), { className: "hint", textContent: "Plusieurs critères : tous doivent être remplis." }));
+    box.append(whenEditor(n.when, changed));
+    box.append(Object.assign(document.createElement("div"), { className: "hint", textContent: "Plusieurs critères : tous doivent être remplis. Les valeurs se comparent dans l'unité affichée." }));
   }
   if (n.type === "switch") {
     n.cases.forEach((c, i) => {
@@ -1788,7 +2000,7 @@ function renderInspector(flow) {
         del.onclick = () => { n.cases.splice(i, 1); changed(); };
         legend.append(del);
       }
-      fs.append(legend, whenEditor(c.when));
+      fs.append(legend, whenEditor(c.when, changed));
       box.append(fs);
     });
     const add = Object.assign(document.createElement("button"), { textContent: "+ Condition" });
@@ -1800,6 +2012,14 @@ function renderInspector(flow) {
   }
   if (n.type === "action") {
     field("Action du jeu", actionPicker(n.action, (v) => { n.action = v; changed(); }));
+    const a = actionMap().get(n.action);
+    if (a?.label) {
+      const d = Object.assign(document.createElement("div"), { className: "hint act-desc" });
+      d.append(Object.assign(document.createElement("b"), { textContent: a.label }));
+      if (a.description && a.description !== a.label) d.append(" — " + a.description);
+      d.append(Object.assign(document.createElement("div"), { textContent: actGroup(a) }));
+      box.append(d);
+    }
     const hold = field("Maintien (ms)", input({ type: "number", min: 1, step: 50, value: n.hold_ms ?? "", placeholder: "—" }));
     hold.onchange = () => {
       const v = parseInt(hold.value, 10);
@@ -1973,6 +2193,26 @@ document.addEventListener("paste", (e) => {
   e.preventDefault();
   pasteNodes(clip);
 });
+// F11: full screen. The desktop app's window through the server; in a browser, the page.
+document.addEventListener("keydown", async (e) => {
+  if (e.key !== "F11") return;
+  e.preventDefault();
+  try {
+    const r = await fetch("/api/window/fullscreen", { method: "POST" });
+    if (r.ok) return;
+  } catch { /* fall back below */ }
+  if (document.fullscreenElement) document.exitFullscreen();
+  else document.documentElement.requestFullscreen?.();
+});
+// Suppr / Retour arrière: deletes the selected nodes (not while typing in a field).
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Delete" && e.key !== "Backspace") return;
+  if (wf.tab !== "flows" || typing(e.target) || !$("#setup").hidden || e.ctrlKey || e.metaKey || e.altKey) return;
+  const flow = curFlow();
+  if (!flow || !wf.picked.size) return;
+  e.preventDefault();
+  deleteNodes(flow, [...wf.picked]);
+});
 // A click on empty canvas clears the selection.
 $("#wf-canvas").addEventListener("click", (e) => {
   if (["wf-canvas", "wf-world", "wf-nodes"].includes(e.target.id) && wf.picked.size) { setSel(null); renderFlows(); }
@@ -2092,13 +2332,59 @@ $("#conf").onchange = () => {
   const v = parseFloat($("#conf").value);
   if (v >= 0 && v <= 1) { state.table.min_confidence = v; setDirty(true); } else $("#conf").value = state.table.min_confidence;
 };
-$("#refresh").onclick = async () => {
+async function updateActions() {
   try {
-    state.actions = await api("POST", "/api/actions/refresh");
+    setActions(await api("POST", "/api/actions/refresh"));
     render();
-    toast(`${state.actions.length} actions`);
+    toast(`${state.actions.length} actions lues sur le jeu`);
   } catch (e) { toast(e.message, true); }
+  pollGame();
+}
+$("#refresh").onclick = updateActions;
+
+// ---- Réglages > Jeu et actions / À propos: polled, so the buttons follow the game.
+const GAME_STATUS = {
+  connected: ["● connecté", "ok"], mock: ["● mock", "ok"], connecting: ["○ recherche du jeu…", "warn"],
+  "passphrase refused": ["✕ passphrase refusée", "err"],
 };
+let gameInfo = null;
+async function pollGame() {
+  try { gameInfo = await api("GET", "/api/game"); } catch { return; }
+  if (gameInfo.connected) loadSignals();
+  const g = gameInfo;
+  const [text, cls] = g.status ? (GAME_STATUS[g.status] || ["○ jeu non détecté", "warn"]) : ["○ pas de connexion (pas de passphrase)", "warn"];
+  Object.assign($("#g-status"), { textContent: text, className: cls });
+  $("#g-actions").textContent = g.actions ? `${g.actions}` : "aucune";
+  $("#g-saved").textContent = g.actions_saved ? new Date(g.actions_saved).toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short" }) : "jamais";
+  $("#g-update").disabled = !g.connected;
+  $("#g-update").title = g.connected ? "Relire la liste des actions dans le jeu" : "Le jeu doit être détecté (connecté)";
+  $("#g-connect").hidden = g.connected || g.mode === "mock";
+  $("#refresh").disabled = !g.connected;
+  $("#a-version").textContent = g.version;
+  const lb = g.labels || {};
+  Object.assign($("#g-labels"), {
+    textContent: lb.count ? `${lb.count}, lus dans le jeu installé` : "aucun",
+    className: lb.count ? "ok" : "warn",
+    title: lb.count ? `Noms et descriptions de l'écran des raccourcis du jeu, lus dans ${lb.archive} (français, anglais à défaut). Rien n'est copié hors de votre installation.` : lb.error || "",
+  });
+  $("#a-sdk").textContent = g.sdk;
+}
+$("#g-update").onclick = updateActions;
+$("#g-connect").onclick = async () => {
+  const b = $("#g-connect");
+  b.disabled = true;
+  b.textContent = "Connexion… (8 s max)";
+  try {
+    const r = await api("POST", "/api/game/connect");
+    toast(r.connected ? `Jeu connecté : ${r.actions} actions lues.` : r.status === "passphrase refused" ? "Le jeu refuse la passphrase." : "Jeu non détecté : lancez Star Citizen et réessayez.", !r.connected);
+    if (r.connected) await load();
+  } catch (e) { toast(e.message, true); }
+  b.disabled = false;
+  b.textContent = "Se connecter au jeu";
+  pollGame();
+};
+pollGame();
+setInterval(pollGame, 4000);
 document.addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key === "s") { e.preventDefault(); if (state.dirty) save(); }
 });
@@ -2204,12 +2490,127 @@ function renderJarvis() {
   if (!s.running) $("#j-restart").classList.remove("pulse");
   $("#j-pass").hidden = s.running || $("#j-mode").value === "mock" || s.passphrase_in_env;
   renderPassState(s);
+  renderSetup();
   const say = $("#j-say");
   say.hidden = !(s.running && s.launch?.input === "text");
   $("#j-info").textContent = s.running
     ? `${MODE_LABEL[s.launch.mode]}, ${INPUT_LABEL[s.launch.input]} · pid ${s.pid} · depuis ${new Date(s.started).toLocaleTimeString("fr-FR")}`
     : "arrêté";
 }
+
+// ---- First-run setup: speech components, passphrase, then the action list from the game.
+// Shown whenever one of them is missing; the game list comes first because actions depend on
+// the game version.
+const setup = { step: null, connecting: false, loaded: false };
+const setupNeeds = () => {
+  const modelOk = comps.list.find((c) => c.id === "model")?.installed ?? true;
+  return {
+    comps: !modelOk,
+    pass: !!jarvis.status && !jarvis.status.passphrase_source,
+    actions: state.mode !== "mock" && !state.actions.length,
+  };
+};
+function renderSetup() {
+  if (!setup.loaded || !jarvis.status || !comps.list.length) return;
+  const need = setupNeeds();
+  const open = need.comps || need.pass || need.actions || setup.step !== null && setup.forced;
+  const box = $("#setup");
+  if (!open) { box.hidden = true; setup.step = null; return; }
+  if (setup.step === null) setup.step = need.comps ? 0 : need.pass ? 1 : 2;
+  box.hidden = false;
+  $("#comp-banner").hidden = true;
+  const done = [!need.comps, !need.pass, !need.actions];
+  for (const li of $("#setup-steps").children) {
+    const i = +li.dataset.step;
+    li.className = i === setup.step ? "cur" : done[i] ? "done" : "";
+  }
+  for (const sec of box.querySelectorAll("section")) sec.classList.toggle("cur", +sec.dataset.step === setup.step);
+
+  // Step 1: required and recommended components, same rows as Réglages.
+  const rows = comps.list.filter((c) => c.need !== "optional").map((c) => {
+    const row = document.createElement("div");
+    row.className = "comp" + (c.installed ? " ok" : " need-" + c.need);
+    row.innerHTML = `<div class="comp-main"><div class="comp-title"><span class="need"></span><b></b></div><span class="hint without"></span></div><div class="comp-state"></div>`;
+    const [label, cls] = NEED[c.need];
+    Object.assign(row.querySelector(".need"), { textContent: label, className: "need " + cls });
+    row.querySelector("b").textContent = `${c.label} · ${fmtMB(c.size)}`;
+    row.querySelector(".without").textContent = "Sans lui : " + c.without;
+    const st = row.querySelector(".comp-state");
+    if (c.installed) st.innerHTML = `<span class="st ok">Installé</span>`;
+    else if (c.installing) {
+      st.innerHTML = `<div class="bar"><i></i></div>`;
+      st.querySelector("i").style.width = Math.min(99, Math.round((100 * c.received) / c.size)) + "%";
+    } else {
+      if (c.error) st.append(Object.assign(document.createElement("span"), { className: "msg err", textContent: c.error, title: c.error }));
+      const b = Object.assign(document.createElement("button"), { textContent: "Installer", className: c.need === "required" ? "primary" : "" });
+      b.onclick = () => installComponents([c.id]);
+      st.append(b);
+    }
+    return row;
+  });
+  $("#setup-comps").replaceChildren(...rows);
+  const busy = comps.list.some((c) => c.installing);
+  $("#setup-next0").disabled = need.comps || busy;
+  $("#setup-comps-hint").textContent = need.comps ? "Le modèle de reconnaissance est obligatoire." : busy ? "Téléchargement en cours…" : "";
+
+  // Step 2.
+  const src = jarvis.status.passphrase_source;
+  $("#setup-pass-state").textContent = src ? "● Passphrase enregistrée. Vous pouvez la remplacer ou continuer." : "Elle est enregistrée sur ce PC (fichier .env du dossier de données) et jamais réaffichée.";
+  $("#setup-pass-state").className = "hint" + (src ? " ok" : "");
+  $("#setup-next1").disabled = !src;
+
+  // Step 3.
+  $("#setup-done").disabled = need.actions;
+  $("#setup-connect").disabled = setup.connecting;
+}
+const setupGo = (step) => { setup.step = step; renderSetup(); };
+$("#setup-next0").onclick = () => setupGo(1);
+$("#setup-back1").onclick = () => setupGo(0);
+$("#setup-next1").onclick = () => setupGo(2);
+$("#setup-back2").onclick = () => setupGo(1);
+$("#setup-pass-form").onsubmit = async (e) => {
+  e.preventDefault();
+  const input = $("#setup-pass");
+  if (!input.value.trim()) { input.focus(); return; }
+  try {
+    jarvis.status = await api("PUT", "/api/passphrase", { passphrase: input.value });
+    input.value = "";
+    renderJarvis();
+    setupGo(2);
+  } catch (err) { toast("Passphrase non enregistrée : " + err.message, true); }
+};
+$("#setup-connect").onclick = async () => {
+  const out = $("#setup-connect-out");
+  setup.connecting = true;
+  out.className = "hint";
+  out.textContent = "Connexion au jeu… (jusqu'à 8 s)";
+  renderSetup();
+  try {
+    const r = await api("POST", "/api/game/connect");
+    if (r.connected && r.actions) {
+      out.className = "ok";
+      out.textContent = `Connecté : ${r.actions} actions récupérées.`;
+      toast(`Jarvis est prêt : ${r.actions} actions du jeu récupérées.`);
+      await load();
+    } else if (r.status === "passphrase refused") {
+      out.className = "err";
+      out.textContent = "Le jeu refuse la passphrase : recopiez-la (étape 2), elle change si vous en générez une nouvelle.";
+    } else if (r.connected) {
+      out.className = "err";
+      out.textContent = "Connecté, mais le jeu ne fournit aucune action : réglez Game Telemetry Actions sur Oui.";
+    } else {
+      out.className = "err";
+      out.textContent = "Jeu introuvable : lancez Star Citizen, vérifiez que Game Telemetry est sur Oui, puis réessayez.";
+    }
+  } catch (err) {
+    out.className = "err";
+    out.textContent = err.message;
+  }
+  setup.connecting = false;
+  renderSetup();
+};
+$("#setup-done").onclick = () => { setup.forced = false; setup.step = null; $("#setup").hidden = true; loadComponents(); };
+$("#setup-again").onclick = () => { setup.forced = true; setup.step = 0; renderSetup(); };
 
 // ---- Speech components (Vosk model, Piper, voices), downloaded on demand.
 const comps = { list: [], timer: null };
@@ -2231,14 +2632,22 @@ async function installComponents(ids) {
   loadComponents();
 }
 
+const NEED = { required: ["Obligatoire", "err"], recommended: ["Recommandé", "warn"], optional: ["Optionnel", "opt"] };
+const DISMISS_KEY = "jarvis-comp-later";
+
 function renderComponents() {
   const list = $("#comp-list");
   list.replaceChildren(...comps.list.map((c) => {
     const row = document.createElement("div");
-    row.className = "comp" + (c.installed ? " ok" : "");
-    row.innerHTML = `<div class="comp-main"><b></b><span class="hint"></span></div><div class="comp-state"></div>`;
+    row.className = "comp" + (c.installed ? " ok" : " need-" + c.need);
+    row.innerHTML = `<div class="comp-main"><div class="comp-title"><span class="need"></span><b></b></div><span class="hint meta"></span><span class="hint without"></span></div><div class="comp-state"></div>`;
+    const [needLabel, needClass] = NEED[c.need];
+    const tag = row.querySelector(".need");
+    tag.textContent = needLabel;
+    tag.className = "need " + needClass;
     row.querySelector("b").textContent = c.label;
-    row.querySelector(".hint").textContent = `${fmtMB(c.size)} · licence ${c.license}${c.essential ? " · essentiel" : ""}`;
+    row.querySelector(".meta").textContent = `${fmtMB(c.size)} · licence ${c.license}`;
+    row.querySelector(".without").textContent = "Sans lui : " + c.without;
     const st = row.querySelector(".comp-state");
     if (c.installed) st.innerHTML = `<span class="st ok">Installé</span>`;
     else if (c.installing) {
@@ -2255,23 +2664,48 @@ function renderComponents() {
     return row;
   }));
 
-  // Banner: something essential is missing (no model, no Piper, or no voice at all).
+  // Banner: orange while something required is missing; calmer, and dismissable, when only
+  // the recommended natural voice (Piper + a voice) is missing.
   const banner = $("#comp-banner");
   const voice = comps.list.some((c) => c.id.startsWith("voice-") && c.installed);
-  const missing = comps.list.filter((c) => c.essential && !c.installed && !(c.id.startsWith("voice-") && voice));
-  banner.hidden = !missing.length;
-  if (!missing.length) return;
-  const busy = missing.some((c) => c.installing);
-  const size = missing.reduce((n, c) => n + c.size, 0);
-  const text = Object.assign(document.createElement("span"), {
-    textContent: busy ? "Installation des composants vocaux en cours…" :
-      `Composants vocaux manquants : ${missing.map((c) => c.label.split(" : ").pop()).join(", ")}. Jarvis en a besoin pour écouter et parler.`,
-  });
-  const go = Object.assign(document.createElement("button"), { className: "primary", textContent: `Installer (~${fmtMB(size)})`, disabled: busy });
-  go.onclick = () => installComponents(missing.map((c) => c.id));
+  const pending = (c) => !c.installed && !(c.id.startsWith("voice-") && voice);
+  const required = comps.list.filter((c) => c.need === "required" && pending(c));
+  const recommended = comps.list.filter((c) => c.need === "recommended" && pending(c));
+  const later = !required.length && localStorage.getItem(DISMISS_KEY) === "1";
+  banner.hidden = later || !(required.length || recommended.length);
+  if (banner.hidden) return;
+  banner.classList.toggle("info", !required.length);
+  const busy = [...required, ...recommended].some((c) => c.installing);
+  const size = (l) => fmtMB(l.reduce((n, c) => n + c.size, 0));
+  const parts = [];
+  if (required.length) parts.push(`Obligatoire : ${required.map((c) => c.label.split(" : ").pop()).join(", ")}, sans quoi la commande vocale ne marche pas (mode Texte seulement).`);
+  if (recommended.length) parts.push(`Recommandé : ${recommended.map((c) => c.label.split(" : ").pop()).join(" + ")}, pour une voix naturelle ; sinon Jarvis parle avec la voix de Windows.`);
+  const text = Object.assign(document.createElement("span"), { textContent: busy ? "Installation des composants vocaux en cours…" : parts.join(" ") });
+  const buttons = [];
+  if (required.length) {
+    const req = Object.assign(document.createElement("button"), { className: "primary", textContent: `Installer l'obligatoire (~${size(required)})`, disabled: busy });
+    req.onclick = () => installComponents(required.map((c) => c.id));
+    buttons.push(req);
+  }
+  if (recommended.length) {
+    const all = [...required, ...recommended];
+    const rec = Object.assign(document.createElement("button"), {
+      className: required.length ? "" : "primary",
+      textContent: required.length ? `Avec la voix naturelle (~${size(all)})` : `Installer (~${size(recommended)})`,
+      disabled: busy,
+    });
+    rec.onclick = () => installComponents(all.map((c) => c.id));
+    buttons.push(rec);
+  }
+  if (!required.length) {
+    const no = Object.assign(document.createElement("button"), { textContent: "Plus tard" });
+    no.onclick = () => { localStorage.setItem(DISMISS_KEY, "1"); renderComponents(); };
+    buttons.push(no);
+  }
   const more = Object.assign(document.createElement("button"), { textContent: "Détails" });
   more.onclick = () => showTab("settings");
-  banner.replaceChildren(text, go, more);
+  banner.replaceChildren(text, ...buttons, more);
+  renderSetup();
 }
 loadComponents();
 

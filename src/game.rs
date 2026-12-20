@@ -71,7 +71,8 @@ impl Game {
         tokio::spawn(async move {
             loop {
                 let state = FlightState::from_frame(frames.borrow_and_update().as_ref());
-                tx.send_if_modified(|s| if *s != state { *s = state; true } else { false });
+                // Every frame: waits on a number (altitude, speed…) need each new value.
+                tx.send_replace(state);
                 if frames.changed().await.is_err() {
                     break;
                 }

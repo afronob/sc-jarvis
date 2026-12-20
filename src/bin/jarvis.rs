@@ -114,9 +114,18 @@ async fn main() -> Result<()> {
     let mut state_rx = game.state();
     let state_journal = journal.clone();
     tokio::spawn(async move {
+        // The state is sent with every frame: log only when its description changes.
+        let mut last = None;
         loop {
             let state = state_rx.borrow_and_update().clone();
             let text = state.describe();
+            if last.as_ref() == Some(&text) {
+                if state_rx.changed().await.is_err() {
+                    break;
+                }
+                continue;
+            }
+            last = Some(text.clone());
             eprintln!("  état : {text}");
             let mut event = Event::new("state").detail(text);
             event.state = serde_json::to_value(&state).ok();

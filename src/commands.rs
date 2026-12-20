@@ -142,6 +142,7 @@ impl CommandTable {
             if command.phrases.is_empty() {
                 bail!("command {} has no phrase", command.action);
             }
+            command.when.validate().map_err(|e| anyhow::anyhow!("command {}: {e}", command.action))?;
             for phrase in &command.phrases {
                 if phrase.contains('"') {
                     bail!("phrase {phrase:?} contains a double quote");

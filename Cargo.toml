@@ -12,6 +12,7 @@ members = [".", "app"]
 [dependencies]
 # Star Citizen SDK, pinned to the tag of the game version. Keep all SDK crates on the same tag.
 sc-telemetry-client = { git = "https://github.com/cig-oss/starcitizen-sdk", tag = "sc-5.0.4" }
+sc-field-catalog = { git = "https://github.com/cig-oss/starcitizen-sdk", tag = "sc-5.0.4" }
 sc-telemetry-mock = { git = "https://github.com/cig-oss/starcitizen-sdk", tag = "sc-5.0.4" }
 sc-telemetry-proto = { git = "https://github.com/cig-oss/starcitizen-sdk", tag = "sc-5.0.4" }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "time", "io-std", "io-util", "process", "sync"] }
@@ -23,3 +24,4 @@ toml = "1.2.3"
 anyhow = "1.0.105"
 hound = "3.5.1"
 axum = "0.8"
+ruzstd = "0.8"

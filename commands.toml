@@ -135,12 +135,12 @@ gear = "retracted"
 [flow.nodes.reponse1]
 type = "reply"
 outcome = "ok"
-text = ["Train d'atterrissage sortis"]
+text = ["Train d'atterrissage sorti."]
 
 [flow.nodes.reponse2]
 type = "reply"
 outcome = "ok"
-text = ["train d'atterrissage rentrés"]
+text = ["Train d'atterrissage rentré."]
 
 [flow.nodes.si1]
 type = "if"

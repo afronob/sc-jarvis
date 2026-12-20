@@ -1,6 +1,9 @@
 //! Shared helpers for sc-jarvis: connection setup, passphrase input and the mock game.
 
 pub mod admin_server;
+pub mod game_labels;
+pub mod p4k;
+pub mod signals;
 pub mod commands;
 pub mod components;
 pub mod flow;
@@ -20,6 +23,9 @@ use sc_telemetry_mock::MockServer;
 pub const GAME_ADDR: &str = "127.0.0.1:2942";
 
 /// Environment variable read for the passphrase before asking on stdin.
+/// The Star Citizen SDK tag this build uses (from Cargo.toml). Its protocol must match the game.
+pub const SDK_TAG: &str = env!("SC_SDK_TAG");
+
 pub const PASSPHRASE_ENV: &str = "SC_TELEMETRY_PASSPHRASE";
 
 /// Local file that may hold `SC_TELEMETRY_PASSPHRASE=...`, in the working folder. Ignored by git.

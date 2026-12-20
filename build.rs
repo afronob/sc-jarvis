@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 const VOSK_VERSION: &str = "0.3.45";
 
 fn main() {
+    sdk_tag();
     let os = std::env::var("CARGO_CFG_TARGET_OS").unwrap();
     let (dir, link_files, runtime_files): (String, &[&str], &[&str]) = match os.as_str() {
         "windows" => (
@@ -60,4 +61,17 @@ fn copy(src: &Path, dir: &Path, vosk_dir: &str) {
     if !same(src, &dest) {
         std::fs::copy(src, &dest).expect("copy vosk file");
     }
+}
+
+/// SC_SDK_TAG: the Star Citizen SDK tag pinned in Cargo.toml, shown in the admin page.
+fn sdk_tag() {
+    println!("cargo:rerun-if-changed=Cargo.toml");
+    let manifest = std::fs::read_to_string("Cargo.toml").expect("read Cargo.toml");
+    let tag = manifest
+        .lines()
+        .find(|l| l.trim_start().starts_with("sc-telemetry-client"))
+        .and_then(|l| l.split("tag = \"").nth(1))
+        .and_then(|rest| rest.split('"').next())
+        .unwrap_or("inconnu");
+    println!("cargo:rustc-env=SC_SDK_TAG={tag}");
 }

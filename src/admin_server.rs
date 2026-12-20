@@ -15,6 +15,7 @@
 //!
 //! Listens on 127.0.0.1 only and refuses requests from other sites. Restart jarvis after saving.
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -45,13 +46,65 @@ struct Action {
     holdable: bool,
 }
 
+/// An action as the page gets it: with the game's own label, when the install has one.
+#[derive(Serialize)]
+struct ActionOut {
+    #[serde(flatten)]
+    action: Action,
+    #[serde(flatten, skip_serializing_if = "Option::is_none")]
+    label: Option<crate::game_labels::Label>,
+}
+
+/// Where the labels come from, for the page.
+#[derive(Clone, Serialize, Default)]
+struct LabelSource {
+    archive: Option<String>,
+    count: usize,
+    error: Option<String>,
+}
+
+async fn actions_out(app: &App) -> Vec<ActionOut> {
+    let labels = app.labels.read().await;
+    app.actions
+        .read()
+        .await
+        .iter()
+        .map(|a| ActionOut { label: labels.get(&a.name).cloned(), action: a.clone() })
+        .collect()
+}
+
+/// Reads the actions' labels from the game install (Data.p4k), off the async threads.
+async fn load_labels(app: &App) {
+    let found = tokio::task::spawn_blocking(|| {
+        let archive = crate::p4k::find()?;
+        Some((archive.clone(), crate::game_labels::read_with_fallback(&archive, "fr")))
+    })
+    .await
+    .ok()
+    .flatten();
+    let source = match found {
+        None => LabelSource { error: Some("Star Citizen introuvable (Data.p4k)".into()), ..Default::default() },
+        Some((archive, Ok(labels))) => {
+            let source = LabelSource { archive: Some(archive.display().to_string()), count: labels.len(), error: None };
+            *app.labels.write().await = labels;
+            source
+        }
+        Some((archive, Err(e))) => LabelSource { archive: Some(archive.display().to_string()), count: 0, error: Some(format!("{e:#}")) },
+    };
+    *app.label_source.write().await = source;
+}
+
 struct App {
     config: PathBuf,
     actions_file: PathBuf,
     actions: RwLock<Vec<Action>>,
+    /// The game's labels for the actions, from the install (empty when the game isn't found).
+    labels: RwLock<HashMap<String, crate::game_labels::Label>>,
+    label_source: RwLock<LabelSource>,
+    toggle_fullscreen: Option<Arc<dyn Fn() + Send + Sync>>,
     /// The game or mock connection, when started with --mock or --live.
-    game: Option<Game>,
-    mode: &'static str,
+    /// Replaced when the page connects to the game (first-run setup).
+    game: RwLock<Option<Arc<Game>>>,
     journal: Arc<Journal>,
     /// jarvis, started from the page.
     jarvis: Supervisor,
@@ -72,6 +125,8 @@ pub struct Args {
     pub port: u16,
     /// With `live`, how long to wait for the game before serving the page.
     pub connect_wait: Duration,
+    /// The desktop app's window: F11 in the page toggles its full screen through this.
+    pub toggle_fullscreen: Option<Arc<dyn Fn() + Send + Sync>>,
 }
 
 impl Default for Args {
@@ -84,6 +139,7 @@ impl Default for Args {
             log: journal::DEFAULT_LOG.into(),
             port: 8787,
             connect_wait: Duration::from_secs(10),
+            toggle_fullscreen: None,
         }
     }
 }
@@ -126,6 +182,7 @@ pub async fn serve(args: Args, ready: Option<tokio::sync::oneshot::Sender<std::n
         None
     };
     let mode = if args.mock { "mock" } else if args.live { "game" } else { "offline" };
+    let game = RwLock::new(game.map(Arc::new));
 
     let journal = Arc::new(Journal::open(&args.log));
     let jarvis = Supervisor::new(args.config.clone(), args.log.clone(), journal.clone());
@@ -140,8 +197,10 @@ pub async fn serve(args: Args, ready: Option<tokio::sync::oneshot::Sender<std::n
         config: args.config,
         actions_file: args.actions,
         actions: RwLock::new(Vec::new()),
+        labels: RwLock::new(HashMap::new()),
+        label_source: RwLock::new(LabelSource::default()),
+        toggle_fullscreen: args.toggle_fullscreen.clone(),
         game,
-        mode,
         journal,
         jarvis,
         speaker,
@@ -150,6 +209,11 @@ pub async fn serve(args: Args, ready: Option<tokio::sync::oneshot::Sender<std::n
     match load_actions(&app).await {
         Ok(n) => eprintln!("{n} actions ({mode})"),
         Err(e) => eprintln!("warning: no action list: {e:#}"),
+    }
+    load_labels(&app).await;
+    match &*app.label_source.read().await {
+        LabelSource { error: Some(e), .. } => eprintln!("warning: no action labels: {e}"),
+        s => eprintln!("{} action labels from {}", s.count, s.archive.as_deref().unwrap_or("?")),
     }
 
     let router = Router::new()
@@ -170,6 +234,10 @@ pub async fn serve(args: Args, ready: Option<tokio::sync::oneshot::Sender<std::n
         .route("/api/jarvis/restart", post(jarvis_restart))
         .route("/api/jarvis/say", post(jarvis_say))
         .route("/api/passphrase", put(set_passphrase).delete(clear_passphrase))
+        .route("/api/game", get(game_info))
+        .route("/api/signals", get(signals))
+        .route("/api/window/fullscreen", post(fullscreen))
+        .route("/api/game/connect", post(connect_game))
         .route("/api/components", get(|| async { Json(crate::components::list()) }))
         .route("/api/components/{id}/install", post(install_component))
         .layer(axum::middleware::from_fn(same_origin))
@@ -188,11 +256,13 @@ pub async fn serve(args: Args, ready: Option<tokio::sync::oneshot::Sender<std::n
 
 /// Fills the action list from the game when connected, else from the JSON file of list-actions.
 async fn load_actions(app: &App) -> Result<usize> {
-    let from_game = match &app.game {
+    let game = app.game.read().await.clone();
+    let from_game = match &game {
         // Game not reachable (not started yet): fall back to the saved list.
         Some(game) => game.actions().await.ok().filter(|list| !list.is_empty()),
         None => None,
     };
+    let from_game_list = from_game.is_some();
     let mut actions: Vec<Action> = match from_game {
         Some(list) => list
             .into_iter()
@@ -208,7 +278,7 @@ async fn load_actions(app: &App) -> Result<usize> {
     actions.sort_by(|a, b| (&a.category, &a.name).cmp(&(&b.category, &b.name)));
     let n = actions.len();
     // From the real game (not the mock): keep a copy, so the list is there with the game closed.
-    if app.game.as_ref().is_some_and(|g| !g.is_mock()) && n > 0 {
+    if game.as_ref().is_some_and(|g| !g.is_mock()) && from_game_list && n > 0 {
         let text = match save_actions(&app.actions_file, &actions) {
             Ok(()) => format!("{n} actions du jeu enregistrées dans {}", app.actions_file.display()),
             Err(e) => format!("warning: liste des actions non enregistrée : {e:#}"),
@@ -253,6 +323,108 @@ struct PassphraseBody {
     passphrase: String,
 }
 
+/// F11 in the desktop app. 404 in a browser, where the page uses the browser's own full screen.
+async fn fullscreen(State(app): State<Arc<App>>) -> StatusCode {
+    match &app.toggle_fullscreen {
+        Some(toggle) => {
+            toggle();
+            StatusCode::NO_CONTENT
+        }
+        None => StatusCode::NOT_FOUND,
+    }
+}
+
+#[derive(Serialize)]
+struct SignalsBody {
+    groups: &'static [&'static str],
+    signals: &'static [crate::signals::Signal],
+    /// Current value of each field, in French, when the game sends it.
+    current: std::collections::BTreeMap<&'static str, String>,
+}
+
+/// The fields a condition can test (SDK field catalog), and their values right now.
+async fn signals(State(app): State<Arc<App>>) -> Json<SignalsBody> {
+    let game = app.game.read().await.clone();
+    let frame = game.and_then(|g| g.current_state().frame);
+    let current = crate::signals::SIGNALS
+        .iter()
+        .filter_map(|s| Some((s.id, s.describe(&s.read(frame.as_deref()?)?))))
+        .collect();
+    Json(SignalsBody { groups: crate::signals::GROUPS, signals: &crate::signals::SIGNALS, current })
+}
+
+#[derive(Serialize)]
+struct GameInfo {
+    /// offline, mock or game.
+    mode: &'static str,
+    /// connected, connecting, passphrase refused, disconnected…; null without a connection.
+    status: Option<String>,
+    connected: bool,
+    actions: usize,
+    /// When actions.json was last written from the game (Unix ms).
+    actions_saved: Option<u64>,
+    sdk: &'static str,
+    version: &'static str,
+    labels: LabelSource,
+}
+
+async fn game_info(State(app): State<Arc<App>>) -> Json<GameInfo> {
+    let game = app.game.read().await.clone();
+    let status = game.as_ref().map(|g| g.status());
+    let saved = std::fs::metadata(&app.actions_file)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_millis() as u64);
+    Json(GameInfo {
+        mode: mode(&app).await,
+        connected: matches!(status.as_deref(), Some("connected" | "mock")),
+        status,
+        actions: app.actions.read().await.len(),
+        actions_saved: saved,
+        sdk: crate::SDK_TAG,
+        version: env!("CARGO_PKG_VERSION"),
+        labels: app.label_source.read().await.clone(),
+    })
+}
+
+#[derive(Serialize)]
+struct ConnectAnswer {
+    connected: bool,
+    /// connected, connecting, passphrase refused, disconnected: …
+    status: String,
+    /// Actions read from the game (0 when not connected).
+    actions: usize,
+}
+
+/// Connects to the game with the saved passphrase (first-run setup, or after changing it),
+/// then reads the action list from the game and saves it.
+async fn connect_game(State(app): State<Arc<App>>) -> Result<Json<ConnectAnswer>, ApiError> {
+    if app.game.read().await.as_ref().is_some_and(|g| g.is_mock()) {
+        return Err(ApiError(StatusCode::CONFLICT, "le BO tourne avec le mock (--mock)".into()));
+    }
+    let pass = crate::env_passphrase()
+        .ok_or_else(|| ApiError(StatusCode::BAD_REQUEST, "aucune passphrase : renseignez-la d'abord".into()))?;
+    let pass = sc_telemetry_client::Passphrase::parse(&pass)
+        .map_err(|e| ApiError(StatusCode::BAD_REQUEST, format!("passphrase invalide : {e}")))?
+        .ok_or_else(|| ApiError(StatusCode::BAD_REQUEST, "passphrase vide".into()))?;
+    let game = Arc::new(Game::live(pass));
+    let connected = game.wait_connected(Duration::from_secs(8)).await.unwrap_or(false);
+    let status = game.status();
+    // Keep it even when not connected yet: it keeps trying in the background.
+    *app.game.write().await = Some(game.clone());
+    let mut actions = 0;
+    if connected {
+        if let Ok(list) = game.actions().await {
+            if !list.is_empty() {
+                actions = load_actions(&app).await.unwrap_or(0);
+            }
+        }
+    }
+    app.journal.log(Event::new("info").detail(format!("connexion au jeu : {status}, {actions} actions")));
+    Ok(Json(ConnectAnswer { connected, status, actions }))
+}
+
 async fn install_component(State(app): State<Arc<App>>, axum::extract::Path(id): axum::extract::Path<String>) -> Result<StatusCode, ApiError> {
     crate::components::install(&id).map_err(bad)?;
     app.journal.log(Event::new("info").detail(format!("téléchargement du composant {id}")));
@@ -283,9 +455,17 @@ fn bad(e: anyhow::Error) -> ApiError {
 struct StateBody {
     config: CommandTable,
     config_path: String,
-    actions: Vec<Action>,
+    actions: Vec<ActionOut>,
     mode: &'static str,
     log_path: String,
+}
+
+async fn mode(app: &App) -> &'static str {
+    match &*app.game.read().await {
+        None => "offline",
+        Some(g) if g.is_mock() => "mock",
+        Some(_) => "game",
+    }
 }
 
 async fn state(State(app): State<Arc<App>>) -> Result<Json<StateBody>, ApiError> {
@@ -293,8 +473,8 @@ async fn state(State(app): State<Arc<App>>) -> Result<Json<StateBody>, ApiError>
     Ok(Json(StateBody {
         config,
         config_path: app.config.display().to_string(),
-        actions: app.actions.read().await.clone(),
-        mode: app.mode,
+        actions: actions_out(&app).await,
+        mode: mode(&app).await,
         log_path: app.journal.path().display().to_string(),
     }))
 }
@@ -325,9 +505,17 @@ async fn import_flows(text: String) -> Result<Json<Vec<Flow>>, ApiError> {
     FlowFile::import(&text).map(Json).map_err(bad)
 }
 
-async fn refresh_actions(State(app): State<Arc<App>>) -> Result<Json<Vec<Action>>, ApiError> {
+async fn refresh_actions(State(app): State<Arc<App>>) -> Result<Json<Vec<ActionOut>>, ApiError> {
+    // Only from the game: a refresh that silently reread the saved file would be misleading.
+    let game = app.game.read().await.clone();
+    match &game {
+        Some(g) if g.is_mock() => {}
+        Some(g) if g.status() == "connected" => {}
+        _ => return Err(ApiError(StatusCode::CONFLICT, "jeu non détecté : lancez Star Citizen, puis « Se connecter »".into())),
+    }
     load_actions(&app).await.map_err(|e| ApiError(StatusCode::BAD_GATEWAY, format!("{e:#}")))?;
-    Ok(Json(app.actions.read().await.clone()))
+    load_labels(&app).await;
+    Ok(Json(actions_out(&app).await))
 }
 
 #[derive(Deserialize)]
@@ -337,7 +525,8 @@ struct TriggerBody {
 }
 
 async fn trigger(State(app): State<Arc<App>>, Json(body): Json<TriggerBody>) -> Result<Json<serde_json::Value>, ApiError> {
-    let Some(game) = &app.game else {
+    let game = app.game.read().await.clone();
+    let Some(game) = &game else {
         return Err(ApiError(StatusCode::CONFLICT, "not connected: start jarvis-admin with --mock or --live".into()));
     };
     let result = game.trigger(&body.action, body.hold_ms).await;

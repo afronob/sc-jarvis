@@ -19,6 +19,9 @@ pub const DEFAULT_LOG: &str = "jarvis-log.jsonl";
 const DEFAULT_OK: &[&str] = &["C'est fait.", "Bien reçu.", "Exécuté."];
 const DEFAULT_SKIPPED: &[&str] = &["Inutile, {reason}.", "Je ne fais rien : {reason}."];
 const DEFAULT_FAILED: &[&str] = &["Impossible : {reason}.", "Échec, {reason}."];
+const DEFAULT_OK_EN: &[&str] = &["Done.", "Copy that.", "Executed."];
+const DEFAULT_SKIPPED_EN: &[&str] = &["No need, {reason}.", "Nothing to do: {reason}."];
+const DEFAULT_FAILED_EN: &[&str] = &["Unable: {reason}.", "Failed, {reason}."];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -59,10 +62,14 @@ pub fn pick_reply(own: &[String], table: &CommandTable, outcome: Outcome, phrase
         };
     }
     if list.is_empty() {
-        let builtin = match outcome {
-            Outcome::Ok => DEFAULT_OK,
-            Outcome::Skipped => DEFAULT_SKIPPED,
-            Outcome::Failed => DEFAULT_FAILED,
+        let en = crate::i18n::lang() == crate::i18n::Lang::En;
+        let builtin = match (outcome, en) {
+            (Outcome::Ok, false) => DEFAULT_OK,
+            (Outcome::Skipped, false) => DEFAULT_SKIPPED,
+            (Outcome::Failed, false) => DEFAULT_FAILED,
+            (Outcome::Ok, true) => DEFAULT_OK_EN,
+            (Outcome::Skipped, true) => DEFAULT_SKIPPED_EN,
+            (Outcome::Failed, true) => DEFAULT_FAILED_EN,
         };
         list = builtin.iter().map(|s| s.to_string()).collect();
     }
@@ -76,16 +83,17 @@ pub(crate) fn random_index(len: usize) -> usize {
     (nanos as usize / 1000) % len
 }
 
-/// The French reason for a trigger status other than OK.
+/// The reason, in Jarvis's language, for a trigger status other than OK.
 pub fn status_reason(status: &str) -> String {
+    use crate::i18n::tr;
     match status.trim_start_matches("TRIGGER_GAME_ACTION_STATUS_") {
-        "UNKNOWN_ACTION" => "le jeu ne connaît pas cette action".into(),
-        "HOLD_NOT_ALLOWED" => "cette action ne peut pas être maintenue".into(),
-        "MAP_INACTIVE" => "la commande n'est pas disponible ici".into(),
-        "RATE_LIMITED" => "trop de commandes à la suite".into(),
-        "FILTERED" => "le jeu a filtré l'action".into(),
-        "FAILED" => "le jeu a refusé l'action".into(),
-        other => format!("statut {other}"),
+        "UNKNOWN_ACTION" => tr("le jeu ne connaît pas cette action", "the game doesn't know this action").into(),
+        "HOLD_NOT_ALLOWED" => tr("cette action ne peut pas être maintenue", "this action can't be held").into(),
+        "MAP_INACTIVE" => tr("la commande n'est pas disponible ici", "the command isn't available here").into(),
+        "RATE_LIMITED" => tr("trop de commandes à la suite", "too many commands in a row").into(),
+        "FILTERED" => tr("le jeu a filtré l'action", "the game filtered the action").into(),
+        "FAILED" => tr("le jeu a refusé l'action", "the game refused the action").into(),
+        other => format!("{} {other}", tr("statut", "status")),
     }
 }
 

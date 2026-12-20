@@ -46,7 +46,7 @@ impl Game {
     pub async fn mock() -> Result<Self> {
         let session = crate::open_session(true).await?;
         let state = FlightState {
-            vehicle: Some("Vaisseau simulé".into()),
+            vehicle: Some(crate::i18n::tr("Vaisseau simulé", "Simulated ship").into()),
             landed: Some(true),
             lights: Some(false),
             gear: Some(Deploy::Retracted),
@@ -152,7 +152,7 @@ impl Game {
     /// `Err` is a French reason when nothing reached the game.
     pub async fn trigger(&self, action: &str, hold_ms: Option<u32>) -> Result<String, String> {
         let Some(link) = self.link() else {
-            return Err(format!("le jeu n'est pas connecté ({})", self.status()));
+            return Err(format!("{} ({})", crate::i18n::tr("le jeu n'est pas connecté", "the game isn't connected"), self.status()));
         };
         let status = sc_telemetry_client::trigger_game_action(&link, action, hold_ms)
             .await

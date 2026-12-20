@@ -2,6 +2,7 @@
 
 pub mod admin_server;
 pub mod game_labels;
+pub mod i18n;
 pub mod p4k;
 pub mod signals;
 pub mod commands;

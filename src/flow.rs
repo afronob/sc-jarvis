@@ -351,7 +351,10 @@ impl Runner {
 
         while let Some(id) = current.take() {
             if report.steps == MAX_STEPS {
-                self.info(format!("workflow « {} » arrêté : plus de {MAX_STEPS} étapes", flow.label()));
+                self.info(match crate::i18n::lang() {
+                    crate::i18n::Lang::Fr => format!("workflow « {} » arrêté : plus de {MAX_STEPS} étapes", flow.label()),
+                    crate::i18n::Lang::En => format!("workflow \"{}\" stopped: more than {MAX_STEPS} steps", flow.label()),
+                });
                 break;
             }
             report.steps += 1;
@@ -426,7 +429,7 @@ impl Runner {
                     match reached {
                         Ok(true) => ok.clone(),
                         _ => {
-                            reason = when.check(&self.game.current_state()).err().unwrap_or_else(|| "délai dépassé".into());
+                            reason = when.check(&self.game.current_state()).err().unwrap_or_else(|| crate::i18n::tr("délai dépassé", "timed out").into());
                             timeout.clone()
                         }
                     }

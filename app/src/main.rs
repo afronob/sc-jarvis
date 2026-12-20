@@ -13,8 +13,6 @@ use std::time::Duration;
 use sc_jarvis::admin_server::{self, Args};
 use tauri::{WebviewUrl, WebviewWindowBuilder};
 
-/// Written to the data folder on first launch.
-const DEFAULT_CONFIG: &str = include_str!("../default-commands.toml");
 /// Preferred port: fixed, so the page's settings kept in the browser storage stay.
 const PORT: u16 = 8788;
 
@@ -28,7 +26,8 @@ fn prepare() -> anyhow::Result<()> {
     std::fs::create_dir_all(&dir)?;
     std::env::set_current_dir(&dir)?;
     if !std::path::Path::new("commands.toml").exists() {
-        std::fs::write("commands.toml", DEFAULT_CONFIG)?;
+        // French until the setup asks; switching language swaps untouched default workflows.
+        std::fs::write("commands.toml", sc_jarvis::i18n::Lang::Fr.default_config())?;
     }
     Ok(())
 }

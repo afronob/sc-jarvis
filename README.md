@@ -3,7 +3,7 @@
 Unofficial, independent voice-command tool for Star Citizen. Not affiliated with
 Cloud Imperium Games. It uses the game telemetry service of the
 [Star Citizen SDK](https://github.com/cig-oss/starcitizen-sdk) (tag `sc-5.0.4`) and
-offline French speech recognition with [Vosk](https://alphacephei.com/vosk/).
+offline French or English speech recognition with [Vosk](https://alphacephei.com/vosk/).
 
 Say a phrase from `commands.toml`, and the game runs the matching action via
 `TriggerGameAction`. The grammar is closed: speech that isn't a command is ignored.
@@ -154,6 +154,17 @@ The admin page's **Workflows** tab edits them on a canvas: drag a node's header 
 (or use the arrow keys), drag from an output dot to a node to link them, or to empty space
 to cut the link; the panel on the right edits the selected node and its links. "→ Workflow"
 on a command converts it. Node positions are saved in `[flow.layout]`.
+
+### Language
+
+Jarvis speaks French or English: `lang = "fr"` or `lang = "en"` at the top of
+`commands.toml`, or **Settings > Language** (also in the setup). The language picks the
+Vosk model (`vosk-model-small-fr-0.22` or `vosk-model-small-en-us-0.15`), the Piper voice
+(a voice of the other language is replaced by `fr_FR-siwis-medium` or
+`en_GB-northern_english_male-medium`), the spoken reasons and default replies, the
+conditions' names, the game's action labels and the admin page. Phrases must be words of
+that language; switching language swaps the default workflows (`defaults/commands.*.toml`)
+only if they were not changed. Restart jarvis after a switch.
 
 ### Voice
 

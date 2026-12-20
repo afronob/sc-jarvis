@@ -16,6 +16,9 @@ pub struct CommandTable {
     /// Default replies, for commands that don't set their own.
     #[serde(default, skip_serializing_if = "Replies::is_empty")]
     pub replies: Replies,
+    /// fr or en: speech model, voice, spoken reasons, game labels and admin page.
+    #[serde(default)]
+    pub lang: crate::i18n::Lang,
     /// Jarvis's voice.
     #[serde(default)]
     pub speech: SpeechSettings,

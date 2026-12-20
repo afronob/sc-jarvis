@@ -246,7 +246,13 @@
   #pass-state.ok { color: var(--ok); } #pass-state.warn { color: var(--warn); }
   .setup { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; padding: 24px; overflow: auto;
     background: radial-gradient(ellipse 80% 60% at 50% 0%, #0e3346ee, #05090df5 70%); backdrop-filter: blur(6px); }
-  .setup-box { width: min(760px, 100%); padding: 28px 30px; border: 1px solid var(--line-hi); background: var(--corners), linear-gradient(180deg, var(--panel2), var(--panel)); box-shadow: 0 30px 80px #000c, 0 0 40px -20px var(--glow); }
+  .setup-lang { position: absolute; top: 18px; right: 22px; }
+  .lang-pick { display: inline-flex; gap: 0; margin-left: 10px; vertical-align: middle; }
+  .lang-pick .lang-btn { border-radius: 0; padding: 3px 10px; font-size: 12px; text-transform: none; letter-spacing: 0; }
+  .lang-pick .lang-btn:first-child { border-radius: 3px 0 0 3px; }
+  .lang-pick .lang-btn:last-child { border-radius: 0 3px 3px 0; border-left: 0; }
+  .lang-pick .lang-btn[aria-pressed="true"] { background: rgba(62, 224, 255, .18); color: var(--accent); border-color: var(--accent); }
+  .setup-box { position: relative; width: min(760px, 100%); padding: 28px 30px; border: 1px solid var(--line-hi); background: var(--corners), linear-gradient(180deg, var(--panel2), var(--panel)); box-shadow: 0 30px 80px #000c, 0 0 40px -20px var(--glow); }
   .setup h1 { display: flex; align-items: center; gap: 12px; margin: 0 0 18px; font: 600 22px var(--head); letter-spacing: .14em; text-transform: uppercase; }
   .setup h1 svg { width: 32px; height: 32px; }
   .setup h2 { font: 600 15px var(--head); letter-spacing: .12em; text-transform: uppercase; color: var(--accent); margin: 0 0 8px; }
@@ -427,6 +433,10 @@
       </div>
       <div id="tab-settings" hidden>
         <section class="settings">
+          <h2>Langue · Language <span class="lang-pick"><button type="button" class="lang-btn" data-lang="fr">Français</button><button type="button" class="lang-btn" data-lang="en">English</button></span></h2>
+          <p class="hint">Change la reconnaissance vocale, la voix, les réponses de Jarvis et l'interface. Les phrases de vos workflows doivent être dans cette langue ; des workflows par défaut non modifiés sont remplacés par ceux de la langue choisie. Redémarrez jarvis ensuite.</p>
+        </section>
+        <section class="settings">
           <h2>Composants vocaux <button id="setup-again" type="button" class="icon" title="Rouvrir l'assistant d'initialisation">Assistant…</button></h2>
           <p class="hint">Téléchargés depuis leurs sources officielles (alphacephei, GitHub, Hugging Face), chacun sous sa propre licence. Seul le modèle Vosk est obligatoire pour la commande vocale ; Piper et une voix donnent à Jarvis une voix naturelle, sinon il utilise celle de Windows.</p>
           <div id="comp-list" class="comp-list"></div>
@@ -543,6 +553,7 @@
 <div id="setup" class="setup" hidden role="dialog" aria-modal="true" aria-labelledby="setup-title">
   <div class="setup-box">
     <h1 id="setup-title"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="13" fill="none" stroke="#3ee0ff" stroke-width="1.5" stroke-dasharray="6 3" opacity=".7"/><circle cx="16" cy="16" r="8" fill="none" stroke="#3ee0ff" stroke-width="2"/><circle cx="16" cy="16" r="3" fill="#3ee0ff"/></svg>Initialisation de Jarvis</h1>
+    <div class="setup-lang"><span class="lang-pick"><button type="button" class="lang-btn" data-lang="fr">Français</button><button type="button" class="lang-btn" data-lang="en">English</button></span></div>
     <ol class="setup-steps" id="setup-steps">
       <li data-step="0">Composants vocaux</li>
       <li data-step="1">Passphrase du jeu</li>
@@ -576,6 +587,11 @@
 
 <script>
 "use strict";
+// ---- Language: the server writes it into <html lang>, so it is known before anything renders.
+const LANG = document.documentElement.lang === "en" ? "en" : "fr";
+const L = (fr, en) => (LANG === "en" ? en : fr);
+const LOCALE = L("fr-FR", "en-GB");
+
 const $ = (s) => document.querySelector(s);
 const state = { table: { min_confidence: 0.6, replies: {}, command: [], flow: [] }, actions: [], mode: "offline", dirty: false };
 let uid = 0;
@@ -617,7 +633,7 @@ function normWhen(w) {
 const whenEmpty = (w) => !w || !(w.checks || []).length;
 function checkValueText(s, value) {
   if (!s) return String(value);
-  if (s.kind === "number") return `${String(value).replace(".", ",")}${s.unit ? " " + s.unit : ""}`;
+  if (s.kind === "number") return `${LANG === "fr" ? String(value).replace(".", ",") : value}${s.unit ? " " + s.unit : ""}`;
   if (s.kind === "text") return `« ${value} »`;
   return s.values.find((v) => v.id === String(value))?.label ?? String(value);
 }
@@ -811,6 +827,24 @@ async function load() {
   }
 }
 
+for (const b of document.querySelectorAll(".lang-btn")) {
+  b.setAttribute("aria-pressed", String(b.dataset.lang === LANG));
+  b.onclick = async () => {
+    if (b.dataset.lang === LANG) return;
+    if (state.dirty) return toast(L("Enregistrez ou rechargez d'abord vos modifications.", "Save or reload your changes first."), true);
+    try {
+      const r = await api("POST", "/api/lang", { lang: b.dataset.lang });
+      sessionStorage.setItem("jarvis-lang-note", r.replaced_workflows ? "1" : "0");
+      location.reload();
+    } catch (e) { toast(e.message, true); }
+  };
+}
+if (sessionStorage.getItem("jarvis-lang-note")) {
+  const replaced = sessionStorage.getItem("jarvis-lang-note") === "1";
+  sessionStorage.removeItem("jarvis-lang-note");
+  setTimeout(() => toast(L("Langue : français.", "Language: English.") + (replaced ? L(" Workflows par défaut remplacés.", " Default workflows replaced.") : "") + L(" Redémarrez jarvis pour appliquer.", " Restart jarvis to apply.")), 300);
+}
+
 /** Server table -> editable copy, with ids and objects where the server omits empty ones. */
 function fromServer(t) {
   return {
@@ -852,9 +886,9 @@ function problems(c, actions, uses) {
 function render() {
   $("#conf").value = state.table.min_confidence;
   $("#default-replies").replaceChildren(...repliesEditor(state.table.replies, {
-    ok: "C'est fait.\nBien reçu.\nExécuté.",
-    skipped: "Inutile, {reason}.\nJe ne fais rien : {reason}.",
-    failed: "Impossible : {reason}.\nÉchec, {reason}.",
+    ok: L("C'est fait.\nBien reçu.\nExécuté.", "Done.\nCopy that.\nExecuted."),
+    skipped: L("Inutile, {reason}.\nJe ne fais rien : {reason}.", "No need, {reason}.\nNothing to do: {reason}."),
+    failed: L("Impossible : {reason}.\nÉchec, {reason}.", "Unable: {reason}.\nFailed, {reason}."),
   }).children);
   const dl = $("#action-names");
   dl.replaceChildren(...state.actions.map((a) => Object.assign(document.createElement("option"), { value: a.name, label: a.category })));
@@ -1168,8 +1202,8 @@ function renderPhraseTest() {
 
 // ---- Voice settings ([speech] in commands.toml) and "Écouter".
 const voiceInfo = { piper: [], piper_speakers: {}, piper_installed: false, system: [] };
-const SAMPLE = { phrase: "sortir le train", action: "v_toggle_landing_system", reason: "le train est déjà sorti" };
-const ENGINE_LABEL = { auto: "Auto (Piper, sinon système)", piper: "Piper", system: "Voix système" };
+const SAMPLE = L({ phrase: "sortir le train", action: "v_toggle_landing_system", reason: "le train est déjà sorti" }, { phrase: "gear down", action: "v_toggle_landing_system", reason: "the landing gear is already deployed" });
+const ENGINE_LABEL = { auto: L("Auto (Piper, sinon système)", "Auto (Piper, else system)"), piper: "Piper", system: L("Voix système", "System voice") };
 
 async function speakText(text) {
   const filled = text.replaceAll("{phrase}", SAMPLE.phrase).replaceAll("{action}", SAMPLE.action).replaceAll("{reason}", SAMPLE.reason);
@@ -1230,7 +1264,7 @@ function renderVoice() {
     return l;
   };
 
-  const piperOpts = voiceInfo.piper.map((v) => [v, v]);
+  const piperOpts = voiceInfo.piper.filter((v) => v.startsWith(LANG + "_")).map((v) => [v, v]);
   if (s.piper_voice && !voiceInfo.piper.includes(s.piper_voice)) piperOpts.unshift([s.piper_voice, `${s.piper_voice} (non installée)`]);
   // Multi-speaker voice: pick who speaks. Switching to a voice without that speaker resets it.
   const speakers = voiceInfo.piper_speakers[s.piper_voice] || [];
@@ -2355,7 +2389,7 @@ async function pollGame() {
   const [text, cls] = g.status ? (GAME_STATUS[g.status] || ["○ jeu non détecté", "warn"]) : ["○ pas de connexion (pas de passphrase)", "warn"];
   Object.assign($("#g-status"), { textContent: text, className: cls });
   $("#g-actions").textContent = g.actions ? `${g.actions}` : "aucune";
-  $("#g-saved").textContent = g.actions_saved ? new Date(g.actions_saved).toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short" }) : "jamais";
+  $("#g-saved").textContent = g.actions_saved ? new Date(g.actions_saved).toLocaleString(LOCALE, { dateStyle: "medium", timeStyle: "short" }) : "jamais";
   $("#g-update").disabled = !g.connected;
   $("#g-update").title = g.connected ? "Relire la liste des actions dans le jeu" : "Le jeu doit être détecté (connecté)";
   $("#g-connect").hidden = g.connected || g.mode === "mock";
@@ -2391,8 +2425,8 @@ document.addEventListener("keydown", (e) => {
 window.addEventListener("beforeunload", (e) => { if (state.dirty) e.preventDefault(); });
 // ---- Console: polls the log file that jarvis and this page append to.
 const KIND_LABEL = {
-  ok: "OK", failed: "ÉCHEC", skipped: "IGNORÉE", low: "DOUTE", unknown: "?", dry: "À BLANC",
-  state: "ÉTAT", info: "INFO", start: "DÉMARRAGE", test: "TEST", step: "ÉTAPE", say: "PAROLE",
+  ok: "OK", failed: L("ÉCHEC", "FAILED"), skipped: L("IGNORÉE", "SKIPPED"), low: L("DOUTE", "LOW"), unknown: "?", dry: L("À BLANC", "DRY RUN"),
+  state: L("ÉTAT", "STATE"), info: "INFO", start: L("DÉMARRAGE", "START"), test: "TEST", step: L("ÉTAPE", "STEP"), say: L("PAROLE", "SAY"),
 };
 const logState = { from: null, paused: false, busy: false };
 
@@ -2400,7 +2434,7 @@ function logLine(e) {
   const line = document.createElement("div");
   line.className = "line";
   line.dataset.kind = e.kind;
-  const t = new Date(e.ts).toLocaleTimeString("fr-FR");
+  const t = new Date(e.ts).toLocaleTimeString(LOCALE);
   line.innerHTML = `<span class="t"></span><span class="k"></span><span class="body"></span>`;
   line.querySelector(".t").textContent = t;
   const k = line.querySelector(".k");
@@ -2467,8 +2501,8 @@ $("#log-pause").onclick = () => {
   $("#log-pause").textContent = logState.paused ? "Reprendre" : "Pause";
 };
 // ---- Jarvis process, started by jarvis-admin.
-const MODE_LABEL = { mock: "mock", live: "jeu", dry_run: "jeu à blanc" };
-const INPUT_LABEL = { microphone: "micro", text: "texte" };
+const MODE_LABEL = { mock: "mock", live: L("jeu", "game"), dry_run: L("jeu à blanc", "game dry run") };
+const INPUT_LABEL = { microphone: L("micro", "microphone"), text: L("texte", "text") };
 const jarvis = { status: null, busy: false };
 
 function renderJarvis() {
@@ -2494,7 +2528,7 @@ function renderJarvis() {
   const say = $("#j-say");
   say.hidden = !(s.running && s.launch?.input === "text");
   $("#j-info").textContent = s.running
-    ? `${MODE_LABEL[s.launch.mode]}, ${INPUT_LABEL[s.launch.input]} · pid ${s.pid} · depuis ${new Date(s.started).toLocaleTimeString("fr-FR")}`
+    ? `${MODE_LABEL[s.launch.mode]}, ${INPUT_LABEL[s.launch.input]} · pid ${s.pid} · ${L("depuis", "since")} ${new Date(s.started).toLocaleTimeString(LOCALE)}`
     : "arrêté";
 }
 
@@ -2794,6 +2828,263 @@ load();
   const head = document.querySelector("header");
   const headObserver = new ResizeObserver(() => document.documentElement.style.setProperty("--hh", head.offsetHeight + "px"));
   headObserver.observe(head);
+}
+
+/** French text -> English, for every fixed text of the page (whole text node, spaces collapsed). */
+const EN = {
+  "assistant de bord": "flight assistant", "Modifications non enregistrées": "Unsaved changes", "Recharger": "Reload", "Enregistrer": "Save",
+  "Jeu": "Game", "Jeu, à blanc": "Game, dry run", "Mock (sans le jeu)": "Mock (no game)", "Micro": "Microphone", "Texte (saisie ici)": "Text (typed here)",
+  "Démarrer": "Start", "Arrêter": "Stop", "Redémarrer": "Restart", "Éditeur": "Editor", "Réglages": "Settings", "+ Commande": "+ Command",
+  "Importer…": "Import…", "Exporter tout": "Export all", "Phrases": "Phrases", "Actions du jeu": "Game actions", "Nœuds": "Nodes", "État": "Status",
+  "Composants vocaux": "Speech components", "Assistant…": "Setup…",
+  "Téléchargés depuis leurs sources officielles (alphacephei, GitHub, Hugging Face), chacun sous sa propre licence. Seul le modèle Vosk est obligatoire pour la commande vocale ; Piper et une voix donnent à Jarvis une voix naturelle, sinon il utilise celle de Windows.":
+    "Downloaded from their official sources (alphacephei, GitHub, Hugging Face), each under its own license. Only the Vosk model is required for voice commands; Piper and a voice give Jarvis a natural voice, otherwise it uses the Windows one.",
+  "Connexion au jeu": "Game connection",
+  "La passphrase de la télémétrie du jeu (Options > Comms, FOIP, VR & Head Tracking). Elle est enregistrée dans le fichier .env du dossier de données et n'est jamais réaffichée ici.":
+    "The game's telemetry passphrase (Options > Comms, FOIP, VR & Head Tracking). It is saved in the .env file of the data folder and never shown here again.",
+  "Enregistrer la passphrase": "Save the passphrase", "Effacer": "Clear",
+  "Après un changement : « Se connecter » ci-dessous, et Redémarrer jarvis s'il tourne.": "After a change: \"Connect to the game\" below, and Restart jarvis if it is running.",
+  "Jeu et actions": "Game and actions", "État du jeu": "Game status", "Actions connues": "Known actions", "Liste lue sur le jeu le": "List read from the game on",
+  "Libellés des actions": "Action labels", "Mettre à jour les actions": "Update actions", "Se connecter au jeu": "Connect to the game",
+  "Les noms des actions viennent de l'écran des raccourcis de votre jeu installé (Data.p4k), en français, et en anglais pour les actions que la traduction du jeu n'a pas encore. Les actions dépendent de la version du jeu : mettez la liste à jour après chaque mise à jour de Star Citizen. Une action qui n'existe plus est signalée en ambre dans les workflows.":
+    "Action names come from your installed game's key bindings screen (Data.p4k). Actions depend on the game version: update the list after each Star Citizen update. An action that no longer exists is flagged in amber in the workflows.",
+  "À propos": "About", "Version du SDK compilée dans cette build (tag de": "SDK version built into this build (tag of",
+  ", fixé dans Cargo.toml). Si une mise à jour du jeu change le protocole de télémétrie, la connexion échoue : il faut une nouvelle version de SC Jarvis basée sur le tag correspondant.":
+    ", set in Cargo.toml). If a game update changes the telemetry protocol, the connection fails: a new SC Jarvis version built on the matching tag is needed.",
+  "Voix de Jarvis": "Jarvis's voice", "Réponses par défaut": "Default replies",
+  "Ce que Jarvis répond quand une commande, ou un nœud Réponse d'un workflow, n'a pas de texte propre.": "What Jarvis answers when a command, or a workflow's Reply node, has no text of its own.",
+  "Une réponse par ligne, tirée au hasard. Variables : {phrase}, {action}, {reason}.": "One reply per line, picked at random. Variables: {phrase}, {action}, {reason}.",
+  "Reconnaissance vocale": "Speech recognition", "Confiance minimale": "Minimum confidence",
+  "Entre 0 et 1. Une phrase reconnue avec une confiance plus basse est ignorée (« DOUTE » dans la console).": "Between 0 and 1. A phrase recognised with lower confidence is ignored (\"LOW\" in the console).",
+  "Aucun workflow : plusieurs étapes pour une phrase (conditions, actions, attentes, paroles).": "No workflow: several steps for one phrase (conditions, actions, waits, speech).",
+  "Exporter": "Export", "Supprimer": "Delete", "Ajouter :": "Add:",
+  "Glisser l'en-tête d'un nœud pour le déplacer (ou flèches du clavier). Tirer depuis un point de sortie vers un nœud pour les relier, vers le vide pour couper le lien. Les liens se règlent aussi à droite. Maj+clic ou Ctrl+clic : sélection multiple ; Ctrl+C / Ctrl+V : copier-coller des nœuds, y compris d'un workflow à l'autre ; Suppr ou Retour arrière : supprimer la sélection.":
+    "Drag a node's header to move it (or the arrow keys). Drag from an output dot to a node to link them, to empty space to cut the link. Links can also be set on the right. Shift+click or Ctrl+click: multiple selection; Ctrl+C / Ctrl+V: copy and paste nodes, also between workflows; Delete or Backspace: delete the selection.",
+  "Tester une phrase": "Test a phrase", "Console": "Console", "état de vol": "flight state", "non reconnus": "unrecognised", "Pause": "Pause", "Reprendre": "Resume",
+  "Vider l'affichage": "Clear the display", "Initialisation de Jarvis": "Jarvis setup", "Passphrase du jeu": "Game passphrase",
+  "1. Composants vocaux": "1. Speech components",
+  "Jarvis a besoin du modèle de reconnaissance vocale pour vous entendre. Piper et une voix lui donnent une voix naturelle ; sans eux, il parle avec la voix de Windows.":
+    "Jarvis needs the speech recognition model to hear you. Piper and a voice give it a natural voice; without them, it speaks with the Windows voice.",
+  "Continuer": "Continue", "2. Passphrase du jeu": "2. Game passphrase", "Dans Star Citizen :": "In Star Citizen:", ", réglez": ", set", "et": "and", "sur": "to", "Oui": "Yes",
+  ", puis copiez la": ", then copy the", "Retour": "Back", "3. Récupérer les actions du jeu": "3. Get the game's actions",
+  "La liste des actions que Jarvis peut déclencher vient du jeu lui-même, et dépend de sa version. Lancez": "The list of actions Jarvis can trigger comes from the game itself, and depends on its version. Start",
+  "jusqu'au menu principal ou dans l'univers, puis connectez-vous.": "to the main menu or in the universe, then connect.", "Terminer": "Finish",
+  "Actions du jeu": "Game actions",
+  // attributes
+  "Dernier état de vol connu (journal de jarvis)": "Last known flight state (jarvis log)", "Relire commands.toml": "Reload commands.toml",
+  "Où jarvis envoie les actions": "Where jarvis sends actions", "Comment jarvis entend les phrases": "How jarvis hears phrases", "passphrase du jeu": "game passphrase",
+  "Relancer pour appliquer la config enregistrée": "Restart to apply the saved config", "Dire à Jarvis… (Entrée)": "Say to Jarvis… (Enter)",
+  "Filtrer par phrase ou action…": "Filter by phrase or action…", "Chercher un workflow, une phrase ou une action…": "Search a workflow, phrase or action…",
+  "Chercher un workflow": "Search a workflow", "Rouvrir l'assistant d'initialisation": "Reopen the setup", "nouvelle passphrase": "new passphrase",
+  "nom du workflow": "workflow name", "Nom du workflow": "Workflow name", "Télécharger ce workflow en fichier .toml": "Download this workflow as a .toml file",
+  "Télécharger tous les workflows dans un fichier .toml": "Download every workflow in one .toml file",
+  "Ajouter les workflows d'un fichier .toml (export, ou commands.toml)": "Add the workflows of a .toml file (an export, or commands.toml)",
+  "ex. sortir le train": "e.g. gear down", "Relire la liste depuis le jeu": "Reload the list from the game", "Chercher une action…": "Search an action…",
+  "maintien (ms)": "hold (ms)", "Déclencher cette action dans le jeu": "Trigger this action in the game", "Tester": "Test",
+  "Convertir en workflow, pour ajouter des étapes": "Convert to a workflow, to add steps", "→ Workflow": "→ Workflow", "Supprimer cette entrée": "Delete this entry",
+  // script texts
+  "Catégorie…": "Category…", "Catégorie": "Category", "Information…": "Field…", "Information du jeu": "Game field", "Comparaison": "Comparison", "Valeur": "Value",
+  "+ Critère": "+ Criterion", "Retirer ce critère": "Remove this criterion", "Valeur lue dans le jeu": "Value read from the game",
+  "Plusieurs critères : tous doivent être remplis. Les valeurs se comparent dans l'unité affichée.": "Several criteria: all must be met. Values compare in the unit shown.",
+  "Liste des informations du jeu indisponible.": "Game field list unavailable.", "condition à définir": "condition to define", "état à définir": "state to define",
+  "n'est pas": "is not", "est": "is", "contient": "contains", "oui": "yes", "non": "no",
+  "+ entrée": "+ entry", "rechercher une action…": "search an action…", " · maintenable": " · holdable", "(maintenable)": "(holdable)",
+  "Aucune action": "No action", "action à choisir": "action to choose", "action du jeu": "game action", "Absente de la liste du jeu": "Not in the game's action list",
+  "Aucune commande ne correspond au filtre.": "No command matches the filter.",
+  "Aucune commande. Ajoutez-en une, ou cliquez sur + à côté d'une action.": "No command. Add one, or click + next to an action.",
+  "Aucune liste d'actions. Renseignez la passphrase (Réglages > Connexion au jeu), lancez le jeu, puis relancez l'application : la liste est lue dans le jeu et gardée pour la suite.":
+    "No action list. Enter the passphrase (Settings > Game connection), start the game, then connect: the list is read from the game and kept.",
+  "Condition et réponses": "Condition and replies",
+  "Si la condition n'est pas remplie, rien n'est envoyé au jeu et Jarvis répond « Condition non remplie ». Laissez vide pour utiliser les réponses par défaut.":
+    "If the condition isn't met, nothing is sent to the game and Jarvis gives the \"skipped\" reply. Leave empty to use the default replies.",
+  "Aucune commande : la phrase doit correspondre exactement.": "No command: the phrase must match exactly.",
+  "▶ Écouter": "▶ Listen", "Écouter la première réponse": "Listen to the first reply",
+  "Piper n'est pas installé : lancez scripts\\fetch-deps.ps1. En attendant, Jarvis utilise la voix système.": "Piper isn't installed: install it in Speech components. Meanwhile, Jarvis uses the system voice.",
+  "Le micro est coupé pendant que Jarvis parle. Les réglages s'appliquent à Jarvis après enregistrement et redémarrage ; « Écouter » utilise les réglages en cours d'édition.":
+    "The microphone is muted while Jarvis speaks. Settings apply to Jarvis after saving and restarting; \"Listen\" uses the settings being edited.",
+  "Parler quand :": "Speak when:", "désactivée": "off", "par défaut": "default", "Moteur": "Engine", "Voix Piper": "Piper voice", "Locuteur": "Speaker",
+  "Voix système de secours": "Fallback system voice", "Volume": "Volume", "Vitesse": "Speed", "Activée": "On",
+  "Si / Sinon": "If / Else", "Selon": "Switch", "Action jeu": "Game action", "Attendre": "Wait", "Attendre un état": "Wait for state", "Parler": "Say", "Réponse": "Reply",
+  "si oui": "if yes", "sinon": "else", "échec": "failed", "suite": "next", "atteint": "reached", "délai dépassé": "timed out", "▶ départ": "▶ start", "— fin": "— end",
+  "+ Condition": "+ Condition", "Retirer cette condition": "Remove this condition", "Essayer avant la précédente": "Try before the previous one",
+  "Essayées dans l'ordre : la première remplie choisit la sortie, sinon « sinon ». Plusieurs critères dans une condition : tous requis.":
+    "Tried in order: the first one met picks the output, otherwise \"else\". Several criteria in a condition: all required.",
+  "Conditions après « ok »": "Conditions after \"ok\"", "Insère un nœud Selon sur la sortie « ok » : une suite différente selon l'état de vol": "Inserts a Switch node on the \"ok\" output: a different next step depending on the flight state",
+  "Variables : {phrase}, {action}, {reason}.": "Variables: {phrase}, {action}, {reason}.", "Sorties": "Outputs", "Définir comme départ": "Set as start", "Supprimer le nœud": "Delete the node",
+  "Tester l'action dans le jeu": "Test the action in the game", "Identifiant": "Id", "Identifiant vide ou avec des espaces.": "Empty id, or with spaces.",
+  "Un workflow a au moins un nœud.": "A workflow has at least one node.", "C'est le nœud de départ : choisissez d'abord un autre départ.": "This is the start node: choose another start first.",
+  "Jamais atteint depuis le départ": "Never reached from the start", "texte à écrire": "text to write", "vide : réponses par défaut": "empty: default replies",
+  "réponses par défaut": "default replies", "aucune phrase": "no phrase", "Nouveau workflow": "New workflow", "Retirer cette phrase": "Remove this phrase",
+  "phrase qui déclenche le workflow, Entrée pour ajouter": "phrase that triggers the workflow, Enter to add",
+  "nouvelle phrase, Entrée pour ajouter (virgules = plusieurs)": "new phrase, Enter to add (commas = several)",
+  "Cliquez sur un nœud pour le modifier. Avec un nœud sélectionné, « Ajouter » branche le nouveau nœud sur sa première sortie libre.": "Click a node to edit it. With a node selected, \"Add\" links the new node to its first free output.",
+  "Aucun workflow ne correspond à la recherche.": "No workflow matches the search.", "Aucun workflow. Créez-en un, ou importez un fichier .toml.": "No workflow. Create one, or import a .toml file.",
+  "Ouvrir": "Open", "Ouvrir dans l'onglet Workflows": "Open in the Workflows tab", "Supprimer ce workflow": "Delete this workflow", "Télécharger ce workflow en .toml": "Download this workflow as .toml",
+  "Confirmer ?": "Confirm?", "Convertir en workflows": "Convert to workflows", "Commande convertie en workflow. Enregistrez pour appliquer.": "Command converted to a workflow. Save to apply.",
+  "Nouvelle commande pour cette action": "New command for this action", "Ajouter un nœud Action jeu avec cette action au workflow ouvert": "Add a Game action node with this action to the open workflow",
+  "Ajouter une autre entrée pour cette action (ex. avec un autre maintien)": "Add another entry for this action (e.g. with another hold)",
+  "Lancez jarvis-admin avec --mock ou --live pour tester": "Connect to the game to test", "Workflows :": "Workflows:",
+  "Enregistré.": "Saved.", "Enregistré. Redémarrez Jarvis pour appliquer.": "Saved. Restart Jarvis to apply.", "Abandonner les modifications ?": "Discard the changes?",
+  "● connecté": "● connected", "● mock": "● mock", "○ recherche du jeu…": "○ looking for the game…", "✕ passphrase refusée": "✕ passphrase refused",
+  "○ jeu non détecté": "○ game not detected", "○ pas de connexion (pas de passphrase)": "○ no connection (no passphrase)", "aucune": "none", "jamais": "never",
+  "Relire la liste des actions dans le jeu": "Read the action list from the game again", "Le jeu doit être détecté (connecté)": "The game must be detected (connected)",
+  "Connexion… (8 s max)": "Connecting… (8 s max)", "Connexion au jeu… (jusqu'à 8 s)": "Connecting to the game… (up to 8 s)",
+  "Jeu introuvable : lancez Star Citizen, vérifiez que Game Telemetry est sur Oui, puis réessayez.": "Game not found: start Star Citizen, check that Game Telemetry is on Yes, then try again.",
+  "Jeu non détecté : lancez Star Citizen et réessayez.": "Game not detected: start Star Citizen and try again.",
+  "Le jeu refuse la passphrase : recopiez-la (étape 2), elle change si vous en générez une nouvelle.": "The game refuses the passphrase: copy it again (step 2); it changes if you generate a new one.",
+  "Le jeu refuse la passphrase.": "The game refuses the passphrase.",
+  "Connecté, mais le jeu ne fournit aucune action : réglez Game Telemetry Actions sur Oui.": "Connected, but the game provides no action: set Game Telemetry Actions to Yes.",
+  "● Actif": "● Running", "Démarrage…": "Starting…", "arrêté": "stopped", "Installé": "Installed", "Installer": "Install", "Plus tard": "Later",
+  "Téléchargement en cours…": "Downloading…", "Installation des composants vocaux en cours…": "Installing speech components…",
+  "Le modèle de reconnaissance est obligatoire.": "The recognition model is required.", "Saisissez la passphrase.": "Enter the passphrase.",
+  "Passphrase enregistrée.": "Passphrase saved.", "Passphrase enregistrée. Redémarrez jarvis pour l'appliquer.": "Passphrase saved. Restart jarvis to apply it.",
+  "Passphrase retirée de .env.": "Passphrase removed from .env.",
+  "Elle est enregistrée sur ce PC (fichier .env du dossier de données) et jamais réaffichée.": "It is saved on this PC (.env file in the data folder) and never shown again.",
+  "● Passphrase enregistrée. Vous pouvez la remplacer ou continuer.": "● Passphrase saved. You can replace it or continue.",
+  "● passphrase enregistrée (.env)": "● passphrase saved (.env)",
+  "● passphrase définie par la variable SC_TELEMETRY_PASSPHRASE (prioritaire sur .env)": "● passphrase set by the SC_TELEMETRY_PASSPHRASE variable (overrides .env)",
+  "○ aucune passphrase : le mode Jeu la demandera": "○ no passphrase: Game mode will need it",
+  "Obligatoire": "Required", "Recommandé": "Recommended", "Optionnel": "Optional", "Détails": "Details",
+  "hors ligne (actions.json)": "offline (actions.json)", "jeu connecté": "game connected", "Workflow": "Workflow",
+  "Langue · Language": "Language · Langue",
+  "Action du jeu": "Game action", "Maintien (ms)": "Hold (ms)", "Durée (ms)": "Duration (ms)", "Délai maximal (ms)": "Maximum wait (ms)",
+  "Issue (journal et réglages de la voix)": "Outcome (log and voice settings)", "Texte, une ligne par variante": "Text, one line per variant",
+  "Domaine public": "Public domain", "Condition": "Condition",
+  "Voix système (secours)": "System voice (fallback)", "Première voix française": "First English voice", "action réalisée": "action done",
+  "Action réalisée": "Action done", "Condition non remplie": "Condition not met", "condition non remplie": "condition not met", "Échec": "Failed",
+  "Aucune phrase : le workflow ne peut pas être déclenché.": "No phrase: the workflow can't be triggered.", "Aucun nœud de départ.": "No start node.",
+  "Bien reçu, commandant. Train d'atterrissage déployé.": "Copy that, commander. Landing gear deployed.",
+  "Change la reconnaissance vocale, la voix, les réponses de Jarvis et l'interface. Les phrases de vos workflows doivent être dans cette langue ; des workflows par défaut non modifiés sont remplacés par ceux de la langue choisie. Redémarrez jarvis ensuite.":
+    "Changes speech recognition, the voice, Jarvis's replies and the interface. Your workflows' phrases must be in this language; untouched default workflows are replaced by those of the chosen language. Restart jarvis afterwards.",
+};
+
+/** Texts with a variable part: [pattern, English] ($1… or a function). */
+const plural = (n, one, many) => `${n} ${Number(n) > 1 ? many : one}`;
+const NODE_MSG = {
+  "aucune action choisie.": "no action chosen.", "action absente de la liste du jeu.": "action not in the game's list.",
+  "action non maintenable, le jeu refusera le maintien.": "action can't be held, the game will refuse the hold.", "aucune condition.": "no condition.",
+  "une condition est vide.": "a condition is empty.", "durée entre 0 et 60000 ms.": "duration between 0 and 60000 ms.", "délai entre 1 et 60000 ms.": "timeout between 1 and 60000 ms.",
+  "aucun texte.": "no text.", "lien vers un nœud inexistant.": "link to a missing node.",
+};
+const EN_RE = [
+  [/^Obligatoire : (.+), sans quoi la commande vocale ne marche pas \(mode Texte seulement\)\. Recommandé : (.+), pour une voix naturelle ; sinon Jarvis parle avec la voix de Windows\.$/, "Required: $1, without which voice commands don't work (Text mode only). Recommended: $2, for a natural voice; otherwise Jarvis speaks with the Windows voice."],
+  [/^Nœud (\S+) : (.+)$/, (m, id, msg) => `Node ${id}: ${NODE_MSG[msg] || msg}`],
+  [/^(\d+) nœuds?( · .+)?$/, (m, n, rest) => plural(n, "node", "nodes") + (rest ? " · " + (trText(rest.slice(3)) || rest.slice(3)) : "")],
+  [/^\+ (.+)$/, (m, x) => (EN[x] ? "+ " + EN[x] : m)],
+  [/^« (.+) » est utilisée par plusieurs commandes\.$/, '"$1" is used by several commands.'],
+  [/^« (.+) » est utilisée plusieurs fois\.$/, '"$1" is used several times.'],
+  [/^Utiliser « (.+) » \(hors liste\)$/, 'Use "$1" (not in the list)'],
+  [/^Supprimer l'entrée « (.+) » \?$/, 'Delete the entry "$1"?'],
+  [/^si (.+)$/, "if $1"],
+  [/^(\d+) réponses?$/, (m, n) => plural(n, "reply", "replies")],
+  [/^(\d+) phrases?$/, (m, n) => plural(n, "phrase", "phrases")],
+  [/^(.+) \(non installée\)$/, "$1 (not installed)"],
+  [/^(.+) \(par défaut\)$/, "$1 (default)"],
+  [/^(.+) \(introuvable\)$/, "$1 (not found)"],
+  [/^(.+) \(inconnu\)$/, "$1 (unknown)"],
+  [/^(\d+) conditions?, dans l'ordre$/, (m, n) => plural(n, "condition", "conditions") + ", in order"],
+  [/^état à définir · max (\d+) ms$/, "state to define · max $1 ms"],
+  [/^(.+) · réponses par défaut$/, (m, x) => (EN[x] || x) + " · default replies"],
+  [/^jamais atteint : le workflow commence à « (.+) » \(▶ départ\)\. Reliez-le, ou « Définir comme départ »\.$/, 'never reached: the workflow starts at "$1" (▶ start). Link it, or "Set as start".'],
+  [/^Éditeur · (.+)$/, "Editor · $1"],
+  [/^(\d+) anciennes? commandes? \((.+)\) : .*$/, (m, n, list) => `${plural(n, "old command", "old commands")} (${list}): jarvis still understands ${n > 1 ? "them" : "it"}, but ${n > 1 ? "they" : "it"} can only be edited as workflows now.`],
+  [/^(\d+) commandes? converties? en workflows?\. Enregistrez pour appliquer\.$/, (m, n) => `${plural(n, "command", "commands")} converted to workflows. Save to apply.`],
+  [/^(\d+) erreurs?$/, (m, n) => plural(n, "error", "errors")],
+  [/^· (\d+) erreurs?$/, (m, n) => "· " + plural(n, "error", "errors")],
+  [/^(\d+) avert\.$/, "$1 warn."],
+  [/^Workflow « (.+) » supprimé\. Enregistrez pour appliquer \(ou Recharger pour annuler\)\.$/, 'Workflow "$1" deleted. Save to apply (or Reload to undo).'],
+  [/^Tous les workflows \((\d+)\) →$/, "All workflows ($1) →"],
+  [/^« (.+) » : tirer vers un nœud pour relier, vers le vide pour couper$/, (m, x) => `"${EN[x] || x}": drag to a node to link, to empty space to cut`],
+  [/^Le nœud (.+) existe déjà\.$/, "Node $1 already exists."],
+  [/^(\d+) nœuds? supprimés?( \(le nœud de départ est gardé\))?(.*)$/, (m, n, kept, rest) => plural(n, "node", "nodes") + " deleted" + (kept ? " (the start node is kept)" : "") + rest.replace("Recharger pour annuler", "Reload to undo")],
+  [/^Nœud Action jeu (.+) ajouté à « (.+) »$/, 'Game action node $1 added to "$2"'],
+  [/^Workflow créé avec (.+) : ajoutez sa phrase$/, "Workflow created with $1: add its phrase"],
+  [/^(\d+) nœuds sélectionnés : Ctrl\+C pour les copier, puis Ctrl\+V dans un workflow\. Ci-dessous, le dernier cliqué\.$/, "$1 nodes selected: Ctrl+C to copy them, then Ctrl+V in a workflow. Below, the last one clicked."],
+  [/^(\d+) nœuds? collés? dans « (.+) »\. Reliez-les au reste du workflow\.$/, (m, n, f) => `${plural(n, "node", "nodes")} pasted into "${f}". Link them to the rest of the workflow.`],
+  [/^(\d+) nœuds? copiés? : Ctrl\+V dans un workflow pour coller\.$/, (m, n) => `${plural(n, "node", "nodes")} copied: Ctrl+V in a workflow to paste.`],
+  [/^(\d+) workflows? exportés? : (.+)$/, (m, n, f) => `${plural(n, "workflow", "workflows")} exported: ${f}`],
+  [/^(\d+) workflows? importés?\.(.*)$/, (m, n, rest) => `${plural(n, "workflow", "workflows")} imported.` + rest.replace("Phrases déjà utilisées :", "Phrases already used:").replace("Enregistrez pour appliquer.", "Save to apply.")],
+  [/^(\d+) actions lues sur le jeu$/, "$1 actions read from the game"],
+  [/^(\d+), lus dans le jeu installé$/, "$1, read from the installed game"],
+  [/^Noms et descriptions de l'écran des raccourcis du jeu, lus dans (.+) \(français, anglais à défaut\)\. Rien n'est copié hors de votre installation\.$/, "Names and descriptions from the game's key bindings screen, read from $1. Nothing is copied outside your installation."],
+  [/^Jeu connecté : (\d+) actions lues\.$/, "Game connected: $1 actions read."],
+  [/^Connecté : (\d+) actions récupérées\.$/, "Connected: $1 actions retrieved."],
+  [/^Jarvis est prêt : (\d+) actions du jeu récupérées\.$/, "Jarvis is ready: $1 game actions retrieved."],
+  [/^confiance (.+)$/, "confidence $1"],
+  [/^Jarvis : « (.+) »$/, 'Jarvis: "$1"'],
+  [/^(.+) · licence (.+)$/, "$1 · license $2"],
+  [/^Sans lui : (.+)$/, "Without it: $1"],
+  [/^Obligatoire : (.+), sans quoi la commande vocale ne marche pas \(mode Texte seulement\)\.$/, "Required: $1, without which voice commands don't work (Text mode only)."],
+  [/^Recommandé : (.+), pour une voix naturelle ; sinon Jarvis parle avec la voix de Windows\.$/, "Recommended: $1, for a natural voice; otherwise Jarvis speaks with the Windows voice."],
+  [/^Installer l'obligatoire \(~(.+)\)$/, "Install what's required (~$1)"],
+  [/^Avec la voix naturelle \(~(.+)\)$/, "With the natural voice (~$1)"],
+  [/^Installer \(~(.+)\)$/, "Install (~$1)"],
+  [/^(\d+) Mo$/, "$1 MB"],
+  [/^(.+) Mo \/ ~(.+) Mo$/, "$1 MB / ~$2 MB"],
+  [/^(.+) Mo · (.+)$/, "$1 MB · $2"],
+  [/^Chargement impossible : (.*)$/, "Loading failed: $1"],
+  [/^Export impossible : (.*)$/, "Export failed: $1"],
+  [/^Import refusé : (.*)$/, "Import refused: $1"],
+  [/^Refusé : (.*)$/, "Refused: $1"],
+  [/^Passphrase non enregistrée : (.*)$/, "Passphrase not saved: $1"],
+  [/^Condition (\d+)$/, "Condition $1"],
+  [/^condition (\d+)$/, "condition $1"],
+  [/^Supprimer (.+)$/, "Delete $1"],
+  [/^actuellement : (.+)$/, "now: $1"],
+];
+
+function trText(t) {
+  if (t.includes("\n") && t.trim().includes("\n")) {
+    // Several lines (a tooltip listing problems): each line on its own.
+    const lines = t.split("\n");
+    const done = lines.map((l) => trText(l) ?? l);
+    return done.some((l, i) => l !== lines[i]) ? done.join("\n") : null;
+  }
+  const key = t.replace(/\s+/g, " ").trim();
+  if (!key) return null;
+  const hit = EN[key];
+  if (hit !== undefined) return hit;
+  for (const [re, to] of EN_RE) if (re.test(key)) return key.replace(re, to);
+  return null;
+}
+
+/** Typography left in English text: « » quotes, Mo. */
+const enTypo = (t) => t.replace(/«\s?/g, "\u201c").replace(/\s?»/g, "\u201d").replace(/(\d) Mo\b/g, "$1 MB").replace(/\blicence\b/g, "license");
+
+/** Puts every French text under `root` in English (no-op in French). */
+function translate(root) {
+  if (LANG !== "en" || !root) return;
+  if (root.nodeType === Node.TEXT_NODE) {
+    const en = trText(root.data);
+    const out = enTypo(en !== null ? root.data.replace(/\S[\s\S]*\S|\S/, en) : root.data);
+    if (out !== root.data) root.data = out;
+    return;
+  }
+  if (root.nodeType !== Node.ELEMENT_NODE) return;
+  const els = [root, ...root.querySelectorAll("*")];
+  for (const el of els) {
+    if (el.closest(".no-tr")) continue;
+    for (const a of ["title", "placeholder", "aria-label"]) {
+      const v = el.getAttribute(a);
+      if (!v) continue;
+      const en = enTypo(trText(v) ?? v);
+      if (en !== v) el.setAttribute(a, en);
+    }
+    for (const n of el.childNodes) if (n.nodeType === Node.TEXT_NODE) translate(n);
+  }
+}
+if (LANG === "en") {
+  translate(document.body);
+  new MutationObserver((list) => {
+    for (const m of list) {
+      if (m.type === "attributes") {
+        const v = m.target.getAttribute(m.attributeName);
+        const en = v && enTypo(trText(v) ?? v);
+        if (en && en !== v) m.target.setAttribute(m.attributeName, en);
+      }
+      else for (const n of m.addedNodes) translate(n);
+    }
+  }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["title", "placeholder", "aria-label"] });
 }
 </script>
 </body>

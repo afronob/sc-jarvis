@@ -10,8 +10,11 @@ use sc_field_catalog::{FieldDef, Shape, Value, FIELDS};
 use sc_telemetry_proto::v1::TelemetryStreamResponse;
 use serde::{Deserialize, Serialize};
 
+use crate::i18n::{tr, Lang};
+
 /// Groups in the order the page shows them, then each field's group and French label.
 /// Fields left out (force feedback, debug statistics) can't be tested.
+pub const GROUPS_EN: &[&str] = &["Flight and gear", "Flight modes (IFCS)", "Instruments", "Quantum travel", "Power", "Hull and shields", "Cockpit warnings", "Weapons", "Pilot", "Location", "Health and environment", "Vehicle", "Display"];
 pub const GROUPS: &[&str] = &[
     "Vol et train",
     "Modes de vol (IFCS)",
@@ -28,167 +31,167 @@ pub const GROUPS: &[&str] = &[
     "Affichage",
 ];
 
-const NAMES: &[(&str, usize, &str)] = &[
-    ("is_landed", 0, "Posé"),
-    ("gear", 0, "Train d'atterrissage"),
-    ("vtol", 0, "VTOL"),
-    ("transformation", 0, "Transformation"),
-    ("lights", 0, "Feux extérieurs"),
-    ("doors_open", 0, "Portes"),
-    ("doors_lock", 0, "Verrouillage des portes"),
-    ("master_mode", 1, "Mode (NAV / SCM / furtif)"),
-    ("master_spooled", 1, "Changement de mode terminé"),
-    ("ifcs_coupled", 1, "Vol couplé"),
-    ("ifcs_esp", 1, "Précision du manche (ESP)"),
-    ("ifcs_gravity_comp", 1, "Compensation de gravité"),
-    ("ifcs_g_safe", 1, "G-Safe"),
-    ("ifcs_cruise", 1, "Régulateur de croisière"),
-    ("ifcs_speed_limiter", 1, "Limiteur de vitesse"),
-    ("ifcs_prox_assist", 1, "Aide de proximité"),
-    ("ifcs_prox_assist_landing", 1, "Aide de proximité à l'atterrissage"),
-    ("ifcs_stability", 1, "Assistance de stabilité"),
-    ("ifcs_core", 1, "IFCS principal"),
-    ("ifcs_wind_comp", 1, "Compensation du vent"),
-    ("ifcs_command_behaviour", 1, "Comportement des commandes"),
-    ("ifcs_spacebrake_boost", 1, "Le frein spatial active le boost"),
-    ("ifcs_g_safe_boost_off", 1, "G-Safe coupé par le boost"),
-    ("speed", 2, "Vitesse"),
-    ("alt", 2, "Altitude"),
-    ("radar_alt", 2, "Altitude radar (sol)"),
-    ("vsi", 2, "Vitesse verticale"),
-    ("heading", 2, "Cap"),
-    ("atmo_density", 2, "Densité atmosphérique"),
-    ("g_current", 2, "Facteur de charge (G)"),
-    ("g_max", 2, "Pic de G"),
-    ("h2_fuel", 2, "Carburant hydrogène"),
-    ("boost_engaged", 2, "Boost enclenché"),
-    ("boost_reserves", 2, "Réserves de boost"),
-    ("boost_output", 2, "Puissance du boost"),
-    ("boost_critical", 2, "Réserves de boost critiques"),
-    ("qt_state", 3, "État du saut"),
-    ("qt_spool", 3, "Charge du moteur quantique"),
-    ("qt_calib", 3, "Étalonnage"),
-    ("qt_fuel", 3, "Carburant quantique"),
-    ("qt_dest", 3, "Destination"),
-    ("qt_eta", 3, "Arrivée dans"),
-    ("qt_dist", 3, "Distance restante"),
-    ("pwr_all", 4, "Tous les systèmes"),
-    ("pwr_plants", 4, "Réacteurs"),
-    ("pwr_engines", 4, "Moteurs"),
-    ("pwr_weapons", 4, "Armes"),
-    ("pwr_coolers", 4, "Refroidisseurs"),
-    ("pwr_life_support", 4, "Support vie"),
-    ("pwr_gravity_gen", 4, "Générateurs de gravité"),
-    ("pwr_sensors", 4, "Capteurs et radar"),
-    ("pwr_shields", 4, "Générateurs de boucliers"),
-    ("pwr_shield_emitters", 4, "Émetteurs de boucliers"),
-    ("hull", 5, "État de la coque"),
-    ("shields", 5, "Boucliers"),
-    ("shield_front", 5, "Bouclier avant"),
-    ("shield_back", 5, "Bouclier arrière"),
-    ("shield_left", 5, "Bouclier gauche"),
-    ("shield_right", 5, "Bouclier droit"),
-    ("ann_pwr", 6, "Alimentation"),
-    ("ann_wpn", 6, "Armes"),
-    ("ann_thr", 6, "Propulseurs"),
-    ("ann_shld", 6, "Boucliers"),
-    ("ann_cool", 6, "Refroidissement"),
-    ("ann_qdrv", 6, "Moteur quantique"),
-    ("ann_radr", 6, "Radar"),
-    ("ann_prox", 6, "Proximité"),
-    ("ann_hit", 6, "Impact"),
-    ("ann_misl", 6, "Missile"),
-    ("wpn_ready_count", 7, "Armes prêtes à tirer"),
-    ("wpn_total_count", 7, "Armes installées"),
-    ("wpn_preset_name", 7, "Préréglage d'armes"),
-    ("wpn_gimbal", 7, "Cardans verrouillés"),
-    ("wpn_stagger", 7, "Tir décalé"),
-    ("wpn_decoys", 7, "Leurres restants"),
-    ("wpn_noise", 7, "Brouilleurs restants"),
-    ("wpn_prec_lines", 7, "Lignes de visée"),
-    ("wpn_single_pip", 7, "Réticule unique"),
-    ("wpn_lag_pip", 7, "Réticules compensés"),
-    ("wpn_pip_fade", 7, "Réticules estompés"),
-    ("wpn_magnified", 7, "Interface d'armes agrandie"),
-    ("locomotion", 8, "Position du pilote"),
-    ("crew_role", 8, "Rôle"),
-    ("operator_mode", 8, "Mode opérateur"),
-    ("seat_name", 8, "Siège"),
-    ("player_name", 8, "Nom du joueur"),
-    ("uec", 8, "Solde aUEC"),
-    ("crime_stat", 8, "CrimeStat"),
-    ("location", 9, "Lieu"),
-    ("location_system", 9, "Système"),
-    ("jurisdiction", 9, "Juridiction"),
-    ("armistice_zone", 9, "Zone d'armistice"),
-    ("health", 10, "Santé"),
-    ("oxygen", 10, "Oxygène"),
-    ("hunger", 10, "Faim"),
-    ("thirst", 10, "Soif"),
-    ("body_temp", 10, "Température corporelle"),
-    ("heart_rate", 10, "Rythme cardiaque"),
-    ("gravity", 10, "Gravité locale"),
-    ("pressure", 10, "Pression"),
-    ("intoxication", 10, "Intoxication"),
-    ("ext_temp", 10, "Température extérieure"),
-    ("ambient_radiation", 10, "Radiations"),
-    ("breathable", 10, "Atmosphère respirable"),
-    ("veh_name", 11, "Nom du véhicule"),
-    ("veh_class", 11, "Classe"),
-    ("veh_manufacturer", 11, "Constructeur"),
-    ("veh_type", 11, "Type de véhicule"),
-    ("hud_adv_scm", 12, "HUD avancé (SCM)"),
-    ("hud_adv_nav", 12, "HUD avancé (NAV)"),
-    ("hud_labels", 12, "Étiquettes du HUD"),
-    ("course_prediction", 12, "Prédiction de trajectoire"),
-    ("flight_light_amp", 12, "Amplification de lumière (cockpit)"),
-    ("light_amp", 12, "Amplification de lumière"),
-    ("turret_light_amp", 12, "Amplification de lumière (tourelle)"),
+const NAMES: &[(&str, usize, &str, &str)] = &[
+    ("is_landed", 0, "Posé", "Landed"),
+    ("gear", 0, "Train d'atterrissage", "Landing gear"),
+    ("vtol", 0, "VTOL", "VTOL"),
+    ("transformation", 0, "Transformation", "Transformation"),
+    ("lights", 0, "Feux extérieurs", "Exterior lights"),
+    ("doors_open", 0, "Portes", "Doors"),
+    ("doors_lock", 0, "Verrouillage des portes", "Door locks"),
+    ("master_mode", 1, "Mode (NAV / SCM / furtif)", "Mode (NAV / SCM / stealth)"),
+    ("master_spooled", 1, "Changement de mode terminé", "Mode switch finished"),
+    ("ifcs_coupled", 1, "Vol couplé", "Coupled flight"),
+    ("ifcs_esp", 1, "Précision du manche (ESP)", "Stick precision (ESP)"),
+    ("ifcs_gravity_comp", 1, "Compensation de gravité", "Gravity compensation"),
+    ("ifcs_g_safe", 1, "G-Safe", "G-Safe"),
+    ("ifcs_cruise", 1, "Régulateur de croisière", "Cruise control"),
+    ("ifcs_speed_limiter", 1, "Limiteur de vitesse", "Speed limiter"),
+    ("ifcs_prox_assist", 1, "Aide de proximité", "Proximity assist"),
+    ("ifcs_prox_assist_landing", 1, "Aide de proximité à l'atterrissage", "Landing proximity assist"),
+    ("ifcs_stability", 1, "Assistance de stabilité", "Stability assist"),
+    ("ifcs_core", 1, "IFCS principal", "IFCS core"),
+    ("ifcs_wind_comp", 1, "Compensation du vent", "Wind compensation"),
+    ("ifcs_command_behaviour", 1, "Comportement des commandes", "Command behaviour"),
+    ("ifcs_spacebrake_boost", 1, "Le frein spatial active le boost", "Spacebrake engages boost"),
+    ("ifcs_g_safe_boost_off", 1, "G-Safe coupé par le boost", "G-Safe disabled by boost"),
+    ("speed", 2, "Vitesse", "Speed"),
+    ("alt", 2, "Altitude", "Altitude"),
+    ("radar_alt", 2, "Altitude radar (sol)", "Radar altitude (ground)"),
+    ("vsi", 2, "Vitesse verticale", "Vertical speed"),
+    ("heading", 2, "Cap", "Heading"),
+    ("atmo_density", 2, "Densité atmosphérique", "Atmospheric density"),
+    ("g_current", 2, "Facteur de charge (G)", "G-force"),
+    ("g_max", 2, "Pic de G", "Peak G-force"),
+    ("h2_fuel", 2, "Carburant hydrogène", "Hydrogen fuel"),
+    ("boost_engaged", 2, "Boost enclenché", "Boost engaged"),
+    ("boost_reserves", 2, "Réserves de boost", "Boost reserves"),
+    ("boost_output", 2, "Puissance du boost", "Boost output"),
+    ("boost_critical", 2, "Réserves de boost critiques", "Boost reserves critical"),
+    ("qt_state", 3, "État du saut", "Jump state"),
+    ("qt_spool", 3, "Charge du moteur quantique", "Quantum drive spool"),
+    ("qt_calib", 3, "Étalonnage", "Calibration"),
+    ("qt_fuel", 3, "Carburant quantique", "Quantum fuel"),
+    ("qt_dest", 3, "Destination", "Destination"),
+    ("qt_eta", 3, "Arrivée dans", "Arrival in"),
+    ("qt_dist", 3, "Distance restante", "Distance left"),
+    ("pwr_all", 4, "Tous les systèmes", "All systems"),
+    ("pwr_plants", 4, "Réacteurs", "Power plants"),
+    ("pwr_engines", 4, "Moteurs", "Engines"),
+    ("pwr_weapons", 4, "Armes", "Weapons"),
+    ("pwr_coolers", 4, "Refroidisseurs", "Coolers"),
+    ("pwr_life_support", 4, "Support vie", "Life support"),
+    ("pwr_gravity_gen", 4, "Générateurs de gravité", "Gravity generators"),
+    ("pwr_sensors", 4, "Capteurs et radar", "Sensors and radar"),
+    ("pwr_shields", 4, "Générateurs de boucliers", "Shield generators"),
+    ("pwr_shield_emitters", 4, "Émetteurs de boucliers", "Shield emitters"),
+    ("hull", 5, "État de la coque", "Hull health"),
+    ("shields", 5, "Boucliers", "Shields"),
+    ("shield_front", 5, "Bouclier avant", "Front shield"),
+    ("shield_back", 5, "Bouclier arrière", "Back shield"),
+    ("shield_left", 5, "Bouclier gauche", "Left shield"),
+    ("shield_right", 5, "Bouclier droit", "Right shield"),
+    ("ann_pwr", 6, "Alimentation", "Power"),
+    ("ann_wpn", 6, "Armes", "Weapons"),
+    ("ann_thr", 6, "Propulseurs", "Thrusters"),
+    ("ann_shld", 6, "Boucliers", "Shields"),
+    ("ann_cool", 6, "Refroidissement", "Cooling"),
+    ("ann_qdrv", 6, "Moteur quantique", "Quantum drive"),
+    ("ann_radr", 6, "Radar", "Radar"),
+    ("ann_prox", 6, "Proximité", "Proximity"),
+    ("ann_hit", 6, "Impact", "Hit"),
+    ("ann_misl", 6, "Missile", "Missile"),
+    ("wpn_ready_count", 7, "Armes prêtes à tirer", "Weapons ready to fire"),
+    ("wpn_total_count", 7, "Armes installées", "Weapons installed"),
+    ("wpn_preset_name", 7, "Préréglage d'armes", "Weapon preset"),
+    ("wpn_gimbal", 7, "Cardans verrouillés", "Gimbals locked"),
+    ("wpn_stagger", 7, "Tir décalé", "Staggered fire"),
+    ("wpn_decoys", 7, "Leurres restants", "Decoys left"),
+    ("wpn_noise", 7, "Brouilleurs restants", "Noise charges left"),
+    ("wpn_prec_lines", 7, "Lignes de visée", "Precision lines"),
+    ("wpn_single_pip", 7, "Réticule unique", "Single pip"),
+    ("wpn_lag_pip", 7, "Réticules compensés", "Lag pips"),
+    ("wpn_pip_fade", 7, "Réticules estompés", "Fading pips"),
+    ("wpn_magnified", 7, "Interface d'armes agrandie", "Magnified weapon UI"),
+    ("locomotion", 8, "Position du pilote", "Pilot position"),
+    ("crew_role", 8, "Rôle", "Role"),
+    ("operator_mode", 8, "Mode opérateur", "Operator mode"),
+    ("seat_name", 8, "Siège", "Seat"),
+    ("player_name", 8, "Nom du joueur", "Player name"),
+    ("uec", 8, "Solde aUEC", "aUEC balance"),
+    ("crime_stat", 8, "CrimeStat", "CrimeStat"),
+    ("location", 9, "Lieu", "Location"),
+    ("location_system", 9, "Système", "System"),
+    ("jurisdiction", 9, "Juridiction", "Jurisdiction"),
+    ("armistice_zone", 9, "Zone d'armistice", "Armistice zone"),
+    ("health", 10, "Santé", "Health"),
+    ("oxygen", 10, "Oxygène", "Oxygen"),
+    ("hunger", 10, "Faim", "Hunger"),
+    ("thirst", 10, "Soif", "Thirst"),
+    ("body_temp", 10, "Température corporelle", "Body temperature"),
+    ("heart_rate", 10, "Rythme cardiaque", "Heart rate"),
+    ("gravity", 10, "Gravité locale", "Local gravity"),
+    ("pressure", 10, "Pression", "Pressure"),
+    ("intoxication", 10, "Intoxication", "Intoxication"),
+    ("ext_temp", 10, "Température extérieure", "Outside temperature"),
+    ("ambient_radiation", 10, "Radiations", "Radiation"),
+    ("breathable", 10, "Atmosphère respirable", "Breathable atmosphere"),
+    ("veh_name", 11, "Nom du véhicule", "Vehicle name"),
+    ("veh_class", 11, "Classe", "Class"),
+    ("veh_manufacturer", 11, "Constructeur", "Manufacturer"),
+    ("veh_type", 11, "Type de véhicule", "Vehicle type"),
+    ("hud_adv_scm", 12, "HUD avancé (SCM)", "Advanced HUD (SCM)"),
+    ("hud_adv_nav", 12, "HUD avancé (NAV)", "Advanced HUD (NAV)"),
+    ("hud_labels", 12, "Étiquettes du HUD", "HUD labels"),
+    ("course_prediction", 12, "Prédiction de trajectoire", "Course prediction"),
+    ("flight_light_amp", 12, "Amplification de lumière (cockpit)", "Light amplification (cockpit)"),
+    ("light_amp", 12, "Amplification de lumière", "Light amplification"),
+    ("turret_light_amp", 12, "Amplification de lumière (tourelle)", "Light amplification (turret)"),
 ];
 
 /// French words for the catalog's enum states, by state name.
-const STATES: &[(&str, &str)] = &[
-    ("RETRACTED", "rentré"),
-    ("DEPLOYING", "en cours de sortie"),
-    ("DEPLOYED", "sorti"),
-    ("RETRACTING", "en cours de rentrée"),
-    ("NAVIGATION", "NAV"),
-    ("SCM", "SCM"),
-    ("STEALTH", "furtif"),
-    ("IDLE", "prêt"),
-    ("ALIGNING", "alignement"),
-    ("TRAVELING", "en saut"),
-    ("COOLDOWN", "refroidissement"),
-    ("SPACESHIP", "vaisseau"),
-    ("GROUND", "véhicule terrestre"),
-    ("GRAVLEV", "gravlev"),
-    ("BOAT", "bateau"),
-    ("OPENED", "ouvertes"),
-    ("CLOSED", "fermées"),
-    ("UNLOCKED", "déverrouillées"),
-    ("LOCKED", "verrouillées"),
-    ("NOMINAL", "normal"),
-    ("OFF", "éteint"),
-    ("MINOR_FLASHING", "alerte mineure (clignote)"),
-    ("MINOR_ON", "alerte mineure"),
-    ("MAJOR_FLASHING", "alerte majeure (clignote)"),
-    ("MAJOR_ON", "alerte majeure"),
-    ("ON_FOOT", "à pied"),
-    ("EVA", "en EVA"),
-    ("SEATED", "assis"),
-    ("PILOT", "pilote"),
-    ("GUNNER", "tireur"),
-    ("CREW", "équipage"),
-    ("INACTIVE", "inactif"),
-    ("FLIGHT", "vol"),
-    ("COMBAT", "combat"),
-    ("TURRET", "tourelle"),
-    ("MISSILE", "missiles"),
-    ("SCANNING", "scan"),
-    ("MINING", "minage"),
-    ("QUANTUM_NAVIGATION", "navigation quantique"),
-    ("REFUEL", "ravitaillement"),
-    ("SALVAGE", "récupération"),
+const STATES: &[(&str, &str, &str)] = &[
+    ("RETRACTED", "rentré", "retracted"),
+    ("DEPLOYING", "en cours de sortie", "deploying"),
+    ("DEPLOYED", "sorti", "deployed"),
+    ("RETRACTING", "en cours de rentrée", "retracting"),
+    ("NAVIGATION", "NAV", "NAV"),
+    ("SCM", "SCM", "SCM"),
+    ("STEALTH", "furtif", "stealth"),
+    ("IDLE", "prêt", "ready"),
+    ("ALIGNING", "alignement", "aligning"),
+    ("TRAVELING", "en saut", "travelling"),
+    ("COOLDOWN", "refroidissement", "cooldown"),
+    ("SPACESHIP", "vaisseau", "spaceship"),
+    ("GROUND", "véhicule terrestre", "ground vehicle"),
+    ("GRAVLEV", "gravlev", "gravlev"),
+    ("BOAT", "bateau", "boat"),
+    ("OPENED", "ouvertes", "open"),
+    ("CLOSED", "fermées", "closed"),
+    ("UNLOCKED", "déverrouillées", "unlocked"),
+    ("LOCKED", "verrouillées", "locked"),
+    ("NOMINAL", "normal", "nominal"),
+    ("OFF", "éteint", "off"),
+    ("MINOR_FLASHING", "alerte mineure (clignote)", "minor warning (flashing)"),
+    ("MINOR_ON", "alerte mineure", "minor warning"),
+    ("MAJOR_FLASHING", "alerte majeure (clignote)", "major warning (flashing)"),
+    ("MAJOR_ON", "alerte majeure", "major warning"),
+    ("ON_FOOT", "à pied", "on foot"),
+    ("EVA", "en EVA", "in EVA"),
+    ("SEATED", "assis", "seated"),
+    ("PILOT", "pilote", "pilot"),
+    ("GUNNER", "tireur", "gunner"),
+    ("CREW", "équipage", "crew"),
+    ("INACTIVE", "inactif", "inactive"),
+    ("FLIGHT", "vol", "flight"),
+    ("COMBAT", "combat", "combat"),
+    ("TURRET", "tourelle", "turret"),
+    ("MISSILE", "missiles", "missiles"),
+    ("SCANNING", "scan", "scanning"),
+    ("MINING", "minage", "mining"),
+    ("QUANTUM_NAVIGATION", "navigation quantique", "quantum navigation"),
+    ("REFUEL", "ravitaillement", "refuelling"),
+    ("SALVAGE", "récupération", "salvage"),
 ];
 
 /// How a field is compared, which decides the page's last selects.
@@ -225,44 +228,69 @@ pub struct Signal {
     def: &'static FieldDef,
 }
 
-/// The testable fields, in the page's order.
-pub static SIGNALS: LazyLock<Vec<Signal>> = LazyLock::new(|| {
+/// The testable fields, in the page's order, in each language.
+static SIGNALS_FR: LazyLock<Vec<Signal>> = LazyLock::new(|| build(Lang::Fr));
+static SIGNALS_EN: LazyLock<Vec<Signal>> = LazyLock::new(|| build(Lang::En));
+
+/// The testable fields in Jarvis's current language.
+pub fn signals() -> &'static [Signal] {
+    match crate::i18n::lang() {
+        Lang::Fr => &SIGNALS_FR,
+        Lang::En => &SIGNALS_EN,
+    }
+}
+
+pub fn groups() -> &'static [&'static str] {
+    match crate::i18n::lang() {
+        Lang::Fr => GROUPS,
+        Lang::En => GROUPS_EN,
+    }
+}
+
+fn build(lang: Lang) -> Vec<Signal> {
+    let en = lang == Lang::En;
+    let pick = |fr: &'static str, e: &'static str| if en { e } else { fr };
     NAMES
         .iter()
-        .filter_map(|&(id, group, label)| {
+        .filter_map(|&(id, group, fr, en_label)| {
             let def = FIELDS.iter().find(|f| f.id == id)?;
             let (kind, values) = match def.shape {
-                Shape::Bool => (Kind::Bool, vec![choice("true", "oui"), choice("false", "non")]),
+                Shape::Bool => (Kind::Bool, vec![choice("true", pick("oui", "yes")), choice("false", pick("non", "no"))]),
                 Shape::Availability => (
                     Kind::Choice,
-                    vec![choice("active", "actif"), choice("inactive", "inactif"), choice("unavailable", "non installé")],
+                    vec![
+                        choice("active", pick("actif", "on")),
+                        choice("inactive", pick("inactif", "off")),
+                        choice("unavailable", pick("non installé", "not installed")),
+                    ],
                 ),
                 Shape::Enum(states) => (
                     Kind::Choice,
                     states
                         .iter()
                         .filter(|s| s.ordinal != 0)
-                        .map(|s| choice(&s.name.to_lowercase(), state_word(s.name)))
+                        .map(|s| choice(&s.name.to_lowercase(), state_word(s.name, en)))
                         .collect(),
                 ),
                 Shape::Str => (Kind::Text, Vec::new()),
                 Shape::F32 | Shape::I32 | Shape::I64 | Shape::U32 | Shape::Gauge => (Kind::Number, Vec::new()),
             };
-            Some(Signal { id, group: GROUPS[group], label, kind, unit: def.unit.unwrap_or(""), values, def })
+            let group = if en { GROUPS_EN[group] } else { GROUPS[group] };
+            Some(Signal { id, group, label: pick(fr, en_label), kind, unit: def.unit.unwrap_or(""), values, def })
         })
         .collect()
-});
+}
 
 fn choice(id: &str, label: &str) -> Choice {
     Choice { id: id.into(), label: label.into() }
 }
 
-fn state_word(name: &str) -> &str {
-    STATES.iter().find(|(n, _)| *n == name).map_or(name, |(_, w)| w)
+fn state_word(name: &str, en: bool) -> &str {
+    STATES.iter().find(|(n, _, _)| *n == name).map_or(name, |(_, fr, e)| if en { e } else { fr })
 }
 
 pub fn signal(id: &str) -> Option<&'static Signal> {
-    SIGNALS.iter().find(|s| s.id == id)
+    signals().iter().find(|s| s.id == id)
 }
 
 /// A value read from a frame, in the unit shown.
@@ -299,11 +327,11 @@ impl Signal {
     /// The reading in French, for reasons and the page.
     pub fn describe(&self, reading: &Reading) -> String {
         match reading {
-            Reading::Bool(b) => if *b { "oui" } else { "non" }.into(),
+            Reading::Bool(b) => if *b { tr("oui", "yes") } else { tr("non", "no") }.into(),
             Reading::Choice(id) => self.values.iter().find(|c| &c.id == id).map_or(id.clone(), |c| c.label.clone()),
             Reading::Number(v) => {
                 let n = if v.abs() >= 100.0 || v.fract() == 0.0 { format!("{v:.0}") } else { format!("{v:.1}") };
-                let n = n.replace('.', ",");
+                let n = if crate::i18n::lang() == Lang::Fr { n.replace('.', ",") } else { n };
                 if self.unit.is_empty() { n } else { format!("{n} {}", self.unit) }
             }
             Reading::Text(t) => t.clone(),
@@ -364,7 +392,10 @@ impl Check {
         let s = self.validate()?;
         let label = s.label.to_lowercase();
         let Some(have) = have else {
-            return Err(format!("je ne connais pas la valeur « {label} »"));
+            return Err(match crate::i18n::lang() {
+                Lang::Fr => format!("je ne connais pas la valeur « {label} »"),
+                Lang::En => format!("I don't know the {label}"),
+            });
         };
         let pass = match (&have, &self.value) {
             (Reading::Bool(a), CheckValue::Bool(b)) => a == b,
@@ -380,7 +411,7 @@ impl Check {
             _ => false,
         };
         let pass = if self.op == Op::Not { !pass } else { pass };
-        if pass { Ok(()) } else { Err(format!("{label} : {}", s.describe(&have))) }
+        if pass { Ok(()) } else { Err(format!("{label}{} {}", tr(" :", ":"), s.describe(&have))) }
     }
 }
 
@@ -406,7 +437,7 @@ mod tests {
 
     #[test]
     fn every_name_is_in_the_catalog() {
-        for (id, _, _) in NAMES {
+        for (id, _, _, _) in NAMES {
             assert!(signal(id).is_some(), "{id} isn't in the SDK's field catalog");
         }
     }

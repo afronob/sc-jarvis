@@ -247,7 +247,7 @@ fn speak(piper: &mut Option<Piper>, job: &Job, log: &impl Fn(String)) -> Result<
             Ok(()) => return Ok(()),
             Err(e) => {
                 *piper = None;
-                log(format!("voix : Piper indisponible ({e:#}), voix système à la place"));
+                log(format!("{} ({e:#}), {}", crate::i18n::tr("voix : Piper indisponible", "voice: Piper unavailable"), crate::i18n::tr("voix système à la place", "using the system voice")));
             }
         }
     }
@@ -344,7 +344,7 @@ fn say_system(text: &str, s: &SpeechSettings) -> Result<()> {
             $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; \
             $v = $env:JARVIS_VOICE; \
             if ($v) { $s.SelectVoice($v) } else { \
-              $fr = $s.GetInstalledVoices() | Where-Object { $_.VoiceInfo.Culture.Name -like 'fr*' } | Select-Object -First 1; \
+              $fr = $s.GetInstalledVoices() | Where-Object { $_.VoiceInfo.Culture.Name -like ($env:JARVIS_CULTURE + '*') } | Select-Object -First 1; \
               if ($fr) { $s.SelectVoice($fr.VoiceInfo.Name) } }; \
             $s.Volume = [int]$env:JARVIS_VOLUME; $s.Rate = [int]$env:JARVIS_RATE; \
             $s.Speak($env:JARVIS_TEXT)";
@@ -353,6 +353,7 @@ fn say_system(text: &str, s: &SpeechSettings) -> Result<()> {
             .args(["-NoProfile", "-NonInteractive", "-Command", script])
             .env("JARVIS_TEXT", text)
             .env("JARVIS_VOICE", voice)
+            .env("JARVIS_CULTURE", crate::i18n::lang().culture())
             .env("JARVIS_VOLUME", format!("{}", (s.volume * 100.0).round() as i32))
             .env("JARVIS_RATE", format!("{}", ((s.speed - 1.0) * 10.0).round().clamp(-10.0, 10.0) as i32))
             .stdout(Stdio::null())

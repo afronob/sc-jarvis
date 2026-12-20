@@ -21,8 +21,11 @@ when you ask for them; each stays under its own license.
 | Component | License | Source |
 |---|---|---|
 | Vosk model `vosk-model-small-fr-0.22` | Apache-2.0 | https://alphacephei.com/vosk/models |
+| Vosk model `vosk-model-small-en-us-0.15` (English) | Apache-2.0 | https://alphacephei.com/vosk/models |
 | Piper 2023.11.14-2 (Windows build) | MIT | https://github.com/rhasspy/piper |
 | espeak-ng (inside the Piper build) | GPL-3.0 | https://github.com/espeak-ng/espeak-ng |
 | Piper voice `fr_FR-siwis-medium` | CC-BY-4.0 (dataset) | https://huggingface.co/rhasspy/piper-voices |
 | Piper voice `fr_FR-tom-medium` | AGPL-3.0 (dataset) | https://huggingface.co/rhasspy/piper-voices |
 | Piper voice `fr_FR-upmc-medium` | CC-BY-SA-4.0 (dataset) | https://huggingface.co/rhasspy/piper-voices |
+| Piper voice `en_GB-northern_english_male-medium` | CC-BY-SA-4.0 (dataset) | https://huggingface.co/rhasspy/piper-voices |
+| Piper voice `en_GB-cori-medium` | Public domain (LibriVox dataset) | https://huggingface.co/rhasspy/piper-voices |

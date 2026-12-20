@@ -5,6 +5,7 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 use sc_telemetry_proto::v1::{TelemetryStreamResponse, VehicleComponentDeploymentState, VehicleMasterMode};
 
+use crate::i18n::tr;
 use crate::signals::{Check, CheckValue, Op, Reading};
 
 /// Deployment state of a mechanical part: landing gear, VTOL, transformation.
@@ -28,8 +29,16 @@ impl Deploy {
         }
     }
 
-    /// French past participle, agreed with the part's gender.
+    /// Past participle in Jarvis's language (agreed with the part's gender in French).
     fn french(self, feminine: bool) -> &'static str {
+        if crate::i18n::lang() == crate::i18n::Lang::En {
+            return match self {
+                Self::Retracted => "retracted",
+                Self::Deployed => "deployed",
+                Self::Deploying => "deploying",
+                Self::Retracting => "retracting",
+            };
+        }
         match (self, feminine) {
             (Self::Retracted, false) => "rentré",
             (Self::Retracted, true) => "rentrée",
@@ -73,7 +82,7 @@ impl MasterMode {
         match self {
             Self::Nav => "NAV",
             Self::Scm => "SCM",
-            Self::Stealth => "furtif",
+            Self::Stealth => crate::i18n::tr("furtif", "stealth"),
         }
     }
 }
@@ -143,11 +152,11 @@ impl FlightState {
         let mut parts = Vec::new();
         match &self.vehicle {
             Some(name) => parts.push(name.clone()),
-            None if self == &Self::default() => return "aucun véhicule".into(),
+            None if self == &Self::default() => return tr("aucun véhicule", "no vehicle").into(),
             None => {}
         }
         if let Some(gear) = self.gear {
-            parts.push(format!("train {}", gear.french(false)));
+            parts.push(format!("{} {}", tr("train", "gear"), gear.french(false)));
         }
         if let Some(vtol) = self.vtol {
             parts.push(format!("VTOL {}", vtol.french(false)));
@@ -156,13 +165,13 @@ impl FlightState {
             parts.push(format!("transformation {}", t.french(true)));
         }
         if let Some(mode) = self.master_mode {
-            parts.push(format!("mode {}{}", mode.french(), if self.master_spooled { "" } else { " (en cours)" }));
+            parts.push(format!("mode {}{}", mode.french(), if self.master_spooled { "" } else { tr(" (en cours)", " (switching)") }));
         }
         if let Some(landed) = self.landed {
-            parts.push(if landed { "posé" } else { "en vol" }.into());
+            parts.push(if landed { tr("posé", "landed") } else { tr("en vol", "flying") }.into());
         }
         if let Some(lights) = self.lights {
-            parts.push(if lights { "feux allumés" } else { "feux éteints" }.into());
+            parts.push(if lights { tr("feux allumés", "lights on") } else { tr("feux éteints", "lights off") }.into());
         }
         parts.join(", ")
     }
@@ -209,30 +218,30 @@ impl When {
     /// `Err(reason)`, in French, when the state doesn't allow the command.
     /// An unknown state blocks the command: better to do nothing than the opposite.
     pub fn check(&self, state: &FlightState) -> Result<(), String> {
-        deploy(("le train", "du train"), false, self.gear, state.gear)?;
-        deploy(("le VTOL", "du VTOL"), false, self.vtol, state.vtol)?;
-        deploy(("la transformation", "de la transformation"), true, self.transformation, state.transformation)?;
+        deploy((tr("le train", "the landing gear"), tr("du train", "the landing gear")), false, self.gear, state.gear)?;
+        deploy((tr("le VTOL", "VTOL"), tr("du VTOL", "VTOL")), false, self.vtol, state.vtol)?;
+        deploy((tr("la transformation", "the transformation"), tr("de la transformation", "the transformation")), true, self.transformation, state.transformation)?;
         if let Some(want) = self.landed {
             match state.landed {
-                None => return Err("je ne sais pas si le vaisseau est posé".into()),
-                Some(true) if !want => return Err("le vaisseau est posé".into()),
-                Some(false) if want => return Err("le vaisseau est en vol".into()),
+                None => return Err(tr("je ne sais pas si le vaisseau est posé", "I don't know if the ship is landed").into()),
+                Some(true) if !want => return Err(tr("le vaisseau est posé", "the ship is landed").into()),
+                Some(false) if want => return Err(tr("le vaisseau est en vol", "the ship is flying").into()),
                 _ => {}
             }
         }
         if let Some(want) = self.lights {
             match state.lights {
-                None => return Err("je ne connais pas l'état des feux".into()),
-                Some(true) if !want => return Err("les feux sont déjà allumés".into()),
-                Some(false) if want => return Err("les feux sont déjà éteints".into()),
+                None => return Err(tr("je ne connais pas l'état des feux", "I don't know the lights' state").into()),
+                Some(true) if !want => return Err(tr("les feux sont déjà allumés", "the lights are already on").into()),
+                Some(false) if want => return Err(tr("les feux sont déjà éteints", "the lights are already off").into()),
                 _ => {}
             }
         }
         if let Some(want) = self.master_mode {
             match state.master_mode {
-                None => return Err("je ne connais pas le mode du vaisseau".into()),
-                Some(have) if have != want => return Err(format!("le vaisseau est déjà en mode {}", have.french())),
-                Some(have) if !state.master_spooled => return Err(format!("le vaisseau passe en mode {}", have.french())),
+                None => return Err(tr("je ne connais pas le mode du vaisseau", "I don't know the ship's mode").into()),
+                Some(have) if have != want => return Err(format!("{} {}", tr("le vaisseau est déjà en mode", "the ship is already in"), have.french()) + tr("", " mode")),
+                Some(have) if !state.master_spooled => return Err(format!("{} {}", tr("le vaisseau passe en mode", "the ship is switching to"), have.french()) + tr("", " mode")),
                 _ => {}
             }
         }
@@ -291,10 +300,10 @@ fn deploy(names: (&str, &str), feminine: bool, want: Option<Deploy>, have: Optio
     let Some(want) = want else { return Ok(()) };
     let (name, of_name) = names;
     match have {
-        None => Err(format!("je ne connais pas l'état {of_name}")),
+        None => Err(format!("{} {of_name}", tr("je ne connais pas l'état", "I don't know the state of"))),
         Some(have) if have == want => Ok(()),
-        Some(have @ (Deploy::Deploying | Deploy::Retracting)) => Err(format!("{name} est {}", have.french(feminine))),
-        Some(have) => Err(format!("{name} est déjà {}", have.french(feminine))),
+        Some(have @ (Deploy::Deploying | Deploy::Retracting)) => Err(format!("{name} {} {}", tr("est", "is"), have.french(feminine))),
+        Some(have) => Err(format!("{name} {} {}", tr("est déjà", "is already"), have.french(feminine))),
     }
 }
 

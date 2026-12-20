@@ -10,11 +10,16 @@ use std::sync::{Mutex, OnceLock};
 use anyhow::{bail, Context, Result};
 use serde::Serialize;
 
+use crate::i18n::{tr, Lang};
+
 // Same sources and versions as scripts/fetch-deps.ps1.
 /// One downloadable component.
 struct Spec {
     id: &'static str,
-    label: &'static str,
+    /// The language it serves; `None`: both.
+    lang: Option<Lang>,
+    /// (French, English).
+    label: (&'static str, &'static str),
     license: &'static str,
     /// Rough download size, for the progress bar.
     size: u64,
@@ -23,8 +28,8 @@ struct Spec {
     /// (url, where the download goes, unzip into this folder or keep the file).
     files: &'static [(&'static str, &'static str, Unzip)],
     need: Need,
-    /// What happens without it, shown on the page.
-    without: &'static str,
+    /// What happens without it, shown on the page (French, English).
+    without: (&'static str, &'static str),
 }
 
 /// How much jarvis needs a component.
@@ -49,17 +54,19 @@ const MB: u64 = 1024 * 1024;
 static SPECS: &[Spec] = &[
     Spec {
         id: "model",
-        label: "Reconnaissance vocale : modèle Vosk français (small 0.22)",
+        lang: Some(Lang::Fr),
+        label: ("Reconnaissance vocale : modèle Vosk français (small 0.22)", "Speech recognition: French Vosk model (small 0.22)"),
         license: "Apache-2.0",
         size: 41 * MB,
         check: "third_party/models/vosk-model-small-fr-0.22",
         files: &[("https://alphacephei.com/vosk/models/vosk-model-small-fr-0.22.zip", "third_party/model.zip", Unzip::Into("third_party/models"))],
         need: Need::Required,
-        without: "jarvis ne peut pas écouter le micro : seul le mode Texte fonctionne.",
+        without: ("jarvis ne peut pas écouter le micro : seul le mode Texte fonctionne.", "jarvis can't listen to the microphone: only Text mode works."),
     },
     Spec {
         id: "piper",
-        label: "Synthèse vocale : Piper (avec espeak-ng)",
+        lang: None,
+        label: ("Synthèse vocale : Piper (avec espeak-ng)", "Speech synthesis: Piper (with espeak-ng)"),
         license: "MIT ; espeak-ng : GPL-3.0",
         size: 22 * MB,
         check: "third_party/piper/piper.exe",
@@ -69,11 +76,12 @@ static SPECS: &[Spec] = &[
             Unzip::Into("third_party"),
         )],
         need: Need::Recommended,
-        without: "Jarvis parle avec la voix système de Windows (Hortense). Piper ne sert qu'avec au moins une voix.",
+        without: ("Jarvis parle avec la voix système de Windows (Hortense). Piper ne sert qu'avec au moins une voix.", "Jarvis speaks with the Windows system voice. Piper needs at least one voice."),
     },
     Spec {
         id: "voice-siwis",
-        label: "Voix Siwis (femme)",
+        lang: Some(Lang::Fr),
+        label: ("Voix Siwis (femme)", "Siwis voice (female)"),
         license: "CC-BY-4.0",
         size: 63 * MB,
         check: "third_party/piper-voices/fr_FR-siwis-medium.onnx.json",
@@ -82,11 +90,12 @@ static SPECS: &[Spec] = &[
             ("https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/fr/fr_FR/siwis/medium/fr_FR-siwis-medium.onnx.json", "third_party/piper-voices/fr_FR-siwis-medium.onnx.json", Unzip::No),
         ],
         need: Need::Recommended,
-        without: "avec Piper, il faut au moins une voix ; sinon la voix de Windows prend le relais.",
+        without: ("avec Piper, il faut au moins une voix ; sinon la voix de Windows prend le relais.", "Piper needs at least one voice; otherwise the Windows voice takes over."),
     },
     Spec {
         id: "voice-tom",
-        label: "Voix Tom (homme)",
+        lang: Some(Lang::Fr),
+        label: ("Voix Tom (homme)", "Tom voice (male)"),
         license: "AGPL-3.0",
         size: 63 * MB,
         check: "third_party/piper-voices/fr_FR-tom-medium.onnx.json",
@@ -95,11 +104,12 @@ static SPECS: &[Spec] = &[
             ("https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/fr/fr_FR/tom/medium/fr_FR-tom-medium.onnx.json", "third_party/piper-voices/fr_FR-tom-medium.onnx.json", Unzip::No),
         ],
         need: Need::Optional,
-        without: "une autre voix suffit.",
+        without: ("une autre voix suffit.", "another voice is enough."),
     },
     Spec {
         id: "voice-upmc",
-        label: "Voix UPMC (Jessica et Pierre)",
+        lang: Some(Lang::Fr),
+        label: ("Voix UPMC (Jessica et Pierre)", "UPMC voice (Jessica and Pierre)"),
         license: "CC-BY-SA-4.0",
         size: 77 * MB,
         check: "third_party/piper-voices/fr_FR-upmc-medium.onnx.json",
@@ -108,7 +118,46 @@ static SPECS: &[Spec] = &[
             ("https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/fr/fr_FR/upmc/medium/fr_FR-upmc-medium.onnx.json", "third_party/piper-voices/fr_FR-upmc-medium.onnx.json", Unzip::No),
         ],
         need: Need::Optional,
-        without: "une autre voix suffit.",
+        without: ("une autre voix suffit.", "another voice is enough."),
+    },
+    Spec {
+        id: "model-en",
+        lang: Some(Lang::En),
+        label: ("Reconnaissance vocale : modèle Vosk anglais (small en-us 0.15)", "Speech recognition: English Vosk model (small en-us 0.15)"),
+        license: "Apache-2.0",
+        size: 40 * MB,
+        check: "third_party/models/vosk-model-small-en-us-0.15",
+        files: &[("https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip", "third_party/model-en.zip", Unzip::Into("third_party/models"))],
+        need: Need::Required,
+        without: ("jarvis ne peut pas écouter le micro : seul le mode Texte fonctionne.", "jarvis can't listen to the microphone: only Text mode works."),
+    },
+    Spec {
+        id: "voice-northern",
+        lang: Some(Lang::En),
+        label: ("Voix Northern English (homme, britannique)", "Northern English voice (male, British)"),
+        license: "CC-BY-SA-4.0",
+        size: 61 * MB,
+        check: "third_party/piper-voices/en_GB-northern_english_male-medium.onnx.json",
+        files: &[
+            ("https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/en/en_GB/northern_english_male/medium/en_GB-northern_english_male-medium.onnx", "third_party/piper-voices/en_GB-northern_english_male-medium.onnx", Unzip::No),
+            ("https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/en/en_GB/northern_english_male/medium/en_GB-northern_english_male-medium.onnx.json", "third_party/piper-voices/en_GB-northern_english_male-medium.onnx.json", Unzip::No),
+        ],
+        need: Need::Recommended,
+        without: ("avec Piper, il faut au moins une voix ; sinon la voix de Windows prend le relais.", "Piper needs at least one voice; otherwise the Windows voice takes over."),
+    },
+    Spec {
+        id: "voice-cori",
+        lang: Some(Lang::En),
+        label: ("Voix Cori (femme, britannique)", "Cori voice (female, British)"),
+        license: "Domaine public",
+        size: 61 * MB,
+        check: "third_party/piper-voices/en_GB-cori-medium.onnx.json",
+        files: &[
+            ("https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/en/en_GB/cori/medium/en_GB-cori-medium.onnx", "third_party/piper-voices/en_GB-cori-medium.onnx", Unzip::No),
+            ("https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/en/en_GB/cori/medium/en_GB-cori-medium.onnx.json", "third_party/piper-voices/en_GB-cori-medium.onnx.json", Unzip::No),
+        ],
+        need: Need::Optional,
+        without: ("une autre voix suffit.", "another voice is enough."),
     },
 ];
 
@@ -144,18 +193,20 @@ pub struct Component {
 
 pub fn list() -> Vec<Component> {
     let jobs = jobs().lock().unwrap();
+    let lang = crate::i18n::lang();
     SPECS
         .iter()
+        .filter(|s| s.lang.is_none_or(|l| l == lang))
         .map(|s| {
             let job = jobs.get(s.id).cloned().unwrap_or_default();
             let partial = job.current.as_deref().and_then(|p| p.metadata().ok()).map_or(0, |m| m.len());
             Component {
                 id: s.id,
-                label: s.label,
+                label: tr(s.label.0, s.label.1),
                 license: s.license,
                 size: s.size,
                 need: s.need,
-                without: s.without,
+                without: tr(s.without.0, s.without.1),
                 installed: Path::new(s.check).exists(),
                 installing: job.running,
                 received: job.done + partial,
@@ -172,7 +223,7 @@ pub fn install(id: &str) -> Result<()> {
         let mut jobs = jobs().lock().unwrap();
         let job = jobs.entry(spec.id).or_default();
         if job.running {
-            bail!("{} : téléchargement déjà en cours", spec.label);
+            bail!("{} : {}", tr(spec.label.0, spec.label.1), tr("téléchargement déjà en cours", "already downloading"));
         }
         *job = Job { running: true, ..Job::default() };
     }
@@ -196,7 +247,7 @@ fn run(spec: &Spec) -> Result<()> {
         let part = dest.with_extension("part");
         jobs().lock().unwrap().get_mut(spec.id).unwrap().current = Some(part.clone());
         tool("curl.exe", &["-L", "-f", "-s", "-S", "--retry", "2", "-o", &part.to_string_lossy(), url])
-            .with_context(|| format!("téléchargement de {url}"))?;
+            .with_context(|| format!("{} {url}", tr("téléchargement de", "downloading")))?;
         let got = part.metadata().map_or(0, |m| m.len());
         {
             let mut jobs = jobs().lock().unwrap();
@@ -208,14 +259,14 @@ fn run(spec: &Spec) -> Result<()> {
             Unzip::No => std::fs::rename(&part, &dest)?,
             Unzip::Into(dir) => {
                 std::fs::create_dir_all(dir)?;
-                let r = tool("tar.exe", &["-xf", &part.to_string_lossy(), "-C", dir]).context("décompression");
+                let r = tool("tar.exe", &["-xf", &part.to_string_lossy(), "-C", dir]).context(tr("décompression", "unzipping"));
                 let _ = std::fs::remove_file(&part);
                 r?;
             }
         }
     }
     if !Path::new(spec.check).exists() {
-        bail!("{} introuvable après l'installation", spec.check);
+        bail!("{} {}", spec.check, tr("introuvable après l'installation", "missing after installing"));
     }
     Ok(())
 }

@@ -75,9 +75,10 @@ async fn actions_out(app: &App) -> Vec<ActionOut> {
 
 /// Reads the actions' labels from the game install (Data.p4k), off the async threads.
 async fn load_labels(app: &App) {
-    let found = tokio::task::spawn_blocking(|| {
+    let lang = crate::i18n::lang().code();
+    let found = tokio::task::spawn_blocking(move || {
         let archive = crate::p4k::find()?;
-        Some((archive.clone(), crate::game_labels::read_with_fallback(&archive, "fr")))
+        Some((archive.clone(), crate::game_labels::read_with_fallback(&archive, lang)))
     })
     .await
     .ok()
@@ -168,7 +169,8 @@ pub fn parse_args() -> Result<Args> {
 
 /// Runs the admin server until the process ends. `ready` gets the address once it listens.
 pub async fn serve(args: Args, ready: Option<tokio::sync::oneshot::Sender<std::net::SocketAddr>>) -> Result<()> {
-    CommandTable::load(&args.config)?; // fail early on a broken file
+    let first = CommandTable::load(&args.config)?; // fail early on a broken file
+    crate::i18n::set(first.lang);
 
     let game = if args.mock {
         Some(Game::mock().await?)
@@ -218,7 +220,7 @@ pub async fn serve(args: Args, ready: Option<tokio::sync::oneshot::Sender<std::n
 
     let router = Router::new()
         // no-store: the page is built into the binary, so a rebuild must show at once.
-        .route("/", get(|| async { ([(axum::http::header::CACHE_CONTROL, "no-store")], Html(PAGE)) }))
+        .route("/", get(|| async { ([(axum::http::header::CACHE_CONTROL, "no-store")], Html(page())) }))
         .route("/api/state", get(state))
         .route("/api/flows/export", post(export_flows))
         .route("/api/flows/import", post(import_flows))
@@ -234,6 +236,7 @@ pub async fn serve(args: Args, ready: Option<tokio::sync::oneshot::Sender<std::n
         .route("/api/jarvis/restart", post(jarvis_restart))
         .route("/api/jarvis/say", post(jarvis_say))
         .route("/api/passphrase", put(set_passphrase).delete(clear_passphrase))
+        .route("/api/lang", post(set_lang))
         .route("/api/game", get(game_info))
         .route("/api/signals", get(signals))
         .route("/api/window/fullscreen", post(fullscreen))
@@ -280,8 +283,8 @@ async fn load_actions(app: &App) -> Result<usize> {
     // From the real game (not the mock): keep a copy, so the list is there with the game closed.
     if game.as_ref().is_some_and(|g| !g.is_mock()) && from_game_list && n > 0 {
         let text = match save_actions(&app.actions_file, &actions) {
-            Ok(()) => format!("{n} actions du jeu enregistrées dans {}", app.actions_file.display()),
-            Err(e) => format!("warning: liste des actions non enregistrée : {e:#}"),
+            Ok(()) => format!("{n} {} {}", crate::i18n::tr("actions du jeu enregistrées dans", "game actions saved to"), app.actions_file.display()),
+            Err(e) => format!("warning: {} {e:#}", crate::i18n::tr("liste des actions non enregistrée :", "action list not saved:")),
         };
         eprintln!("{text}");
         app.journal.log(Event::new("info").detail(text));
@@ -313,7 +316,7 @@ async fn same_origin(req: axum::extract::Request, next: axum::middleware::Next) 
     let foreign = origin.is_some_and(|o| o != format!("http://{host}"));
     let local = host.starts_with("127.0.0.1:") || host.starts_with("localhost:");
     if foreign || !local {
-        return ApiError(StatusCode::FORBIDDEN, "requête refusée : elle ne vient pas de la page d'admin".into()).into_response();
+        return ApiError(StatusCode::FORBIDDEN, crate::i18n::tr("requête refusée : elle ne vient pas de la page d'admin", "request refused: it doesn't come from the admin page").into()).into_response();
     }
     next.run(req).await
 }
@@ -346,11 +349,11 @@ struct SignalsBody {
 async fn signals(State(app): State<Arc<App>>) -> Json<SignalsBody> {
     let game = app.game.read().await.clone();
     let frame = game.and_then(|g| g.current_state().frame);
-    let current = crate::signals::SIGNALS
+    let current = crate::signals::signals()
         .iter()
         .filter_map(|s| Some((s.id, s.describe(&s.read(frame.as_deref()?)?))))
         .collect();
-    Json(SignalsBody { groups: crate::signals::GROUPS, signals: &crate::signals::SIGNALS, current })
+    Json(SignalsBody { groups: crate::signals::groups(), signals: crate::signals::signals(), current })
 }
 
 #[derive(Serialize)]
@@ -404,7 +407,7 @@ async fn connect_game(State(app): State<Arc<App>>) -> Result<Json<ConnectAnswer>
         return Err(ApiError(StatusCode::CONFLICT, "le BO tourne avec le mock (--mock)".into()));
     }
     let pass = crate::env_passphrase()
-        .ok_or_else(|| ApiError(StatusCode::BAD_REQUEST, "aucune passphrase : renseignez-la d'abord".into()))?;
+        .ok_or_else(|| ApiError(StatusCode::BAD_REQUEST, crate::i18n::tr("aucune passphrase : renseignez-la d'abord", "no passphrase: enter it first").into()))?;
     let pass = sc_telemetry_client::Passphrase::parse(&pass)
         .map_err(|e| ApiError(StatusCode::BAD_REQUEST, format!("passphrase invalide : {e}")))?
         .ok_or_else(|| ApiError(StatusCode::BAD_REQUEST, "passphrase vide".into()))?;
@@ -421,13 +424,13 @@ async fn connect_game(State(app): State<Arc<App>>) -> Result<Json<ConnectAnswer>
             }
         }
     }
-    app.journal.log(Event::new("info").detail(format!("connexion au jeu : {status}, {actions} actions")));
+    app.journal.log(Event::new("info").detail(format!("{} {status}, {actions} actions", crate::i18n::tr("connexion au jeu :", "game connection:"))));
     Ok(Json(ConnectAnswer { connected, status, actions }))
 }
 
 async fn install_component(State(app): State<Arc<App>>, axum::extract::Path(id): axum::extract::Path<String>) -> Result<StatusCode, ApiError> {
     crate::components::install(&id).map_err(bad)?;
-    app.journal.log(Event::new("info").detail(format!("téléchargement du composant {id}")));
+    app.journal.log(Event::new("info").detail(format!("{} {id}", crate::i18n::tr("téléchargement du composant", "downloading component"))));
     Ok(StatusCode::ACCEPTED)
 }
 
@@ -437,13 +440,13 @@ async fn set_passphrase(State(app): State<Arc<App>>, Json(body): Json<Passphrase
         return Err(ApiError(StatusCode::BAD_REQUEST, "passphrase vide".into()));
     }
     crate::save_env_passphrase(Some(&body.passphrase)).map_err(|e| bad(e.into()))?;
-    app.journal.log(Event::new("info").detail("passphrase du jeu enregistrée dans .env (redémarrer jarvis pour l'appliquer)"));
+    app.journal.log(Event::new("info").detail(crate::i18n::tr("passphrase du jeu enregistrée dans .env (redémarrer jarvis pour l'appliquer)", "game passphrase saved to .env (restart jarvis to apply)")));
     Ok(Json(app.jarvis.status().await))
 }
 
 async fn clear_passphrase(State(app): State<Arc<App>>) -> Result<Json<Status>, ApiError> {
     crate::save_env_passphrase(None).map_err(|e| bad(e.into()))?;
-    app.journal.log(Event::new("info").detail("passphrase du jeu retirée de .env"));
+    app.journal.log(Event::new("info").detail(crate::i18n::tr("passphrase du jeu retirée de .env", "game passphrase removed from .env")));
     Ok(Json(app.jarvis.status().await))
 }
 
@@ -470,6 +473,10 @@ async fn mode(app: &App) -> &'static str {
 
 async fn state(State(app): State<Arc<App>>) -> Result<Json<StateBody>, ApiError> {
     let config = CommandTable::load(&app.config).map_err(bad)?;
+    if config.lang != crate::i18n::lang() {
+        crate::i18n::set(config.lang);
+        load_labels(&app).await;
+    }
     Ok(Json(StateBody {
         config,
         config_path: app.config.display().to_string(),
@@ -479,18 +486,75 @@ async fn state(State(app): State<Arc<App>>) -> Result<Json<StateBody>, ApiError>
     }))
 }
 
+/// The page, in Jarvis's language (read by the page from `<html lang>`).
+fn page() -> String {
+    PAGE.replacen("<html lang=\"fr\">", &format!("<html lang=\"{}\">", crate::i18n::lang().code()), 1)
+}
+
+#[derive(Deserialize)]
+struct LangBody {
+    lang: crate::i18n::Lang,
+}
+
+#[derive(Serialize)]
+struct LangDone {
+    lang: crate::i18n::Lang,
+    /// The workflows were the other language's defaults and were swapped for this one's.
+    replaced_workflows: bool,
+}
+
+/// Switches Jarvis's language: saved in commands.toml, with the voice and, when the workflows
+/// are still the other language's defaults, this language's default workflows and replies.
+async fn set_lang(State(app): State<Arc<App>>, Json(body): Json<LangBody>) -> Result<Json<LangDone>, ApiError> {
+    use crate::i18n::Lang;
+    let _guard = app.save_lock.lock().await;
+    let mut table = CommandTable::load(&app.config).map_err(bad)?;
+    let lang = body.lang;
+    let defaults = |l: Lang| -> anyhow::Result<CommandTable> { toml::from_str::<CommandTable>(l.default_config())?.normalized() };
+    let flows_text = |t: &CommandTable| toml::to_string(&t.flows).unwrap_or_default();
+    let mut replaced = false;
+    if table.lang != lang {
+        let old = defaults(table.lang).map_err(bad)?;
+        let new = defaults(lang).map_err(bad)?;
+        if flows_text(&table) == flows_text(&old) && table.commands.is_empty() {
+            table.flows = new.flows;
+            replaced = true;
+        }
+        if table.replies.is_empty() || toml::to_string(&table.replies).ok() == toml::to_string(&old.replies).ok() {
+            table.replies = new.replies;
+        }
+    }
+    table.lang = lang;
+    if !table.speech.piper_voice.starts_with(lang.voice_prefix()) {
+        table.speech.piper_voice = lang.default_voice().into();
+        table.speech.piper_speaker.clear();
+        table.speech.system_voice.clear();
+    }
+    table.save(&app.config).map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")))?;
+    crate::i18n::set(lang);
+    load_labels(&app).await;
+    app.journal.log(Event::new("info").detail(match lang {
+        Lang::Fr => "langue : français (redémarrer jarvis pour appliquer)".to_owned(),
+        Lang::En => "language: English (restart jarvis to apply)".to_owned(),
+    }));
+    Ok(Json(LangDone { lang, replaced_workflows: replaced }))
+}
+
 async fn save_config(State(app): State<Arc<App>>, Json(table): Json<CommandTable>) -> Result<Json<CommandTable>, ApiError> {
     let table = table.normalized().map_err(bad)?;
     let _guard = app.save_lock.lock().await;
     table.save(&app.config).map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")))?;
+    crate::i18n::set(table.lang);
     let text = format!(
-        "{} commandes et {} workflows enregistrés dans {}",
+        "{} {} {} {} {}",
         table.commands.len(),
+        crate::i18n::tr("commandes et", "commands and"),
         table.flows.len(),
+        crate::i18n::tr("workflows enregistrés dans", "workflows saved to"),
         app.config.display()
     );
     eprintln!("{text}");
-    app.journal.log(Event::new("info").detail(format!("{text} (redémarrer jarvis pour appliquer)")));
+    app.journal.log(Event::new("info").detail(format!("{text} {}", crate::i18n::tr("(redémarrer jarvis pour appliquer)", "(restart jarvis to apply)"))));
     Ok(Json(table))
 }
 
@@ -511,7 +575,7 @@ async fn refresh_actions(State(app): State<Arc<App>>) -> Result<Json<Vec<ActionO
     match &game {
         Some(g) if g.is_mock() => {}
         Some(g) if g.status() == "connected" => {}
-        _ => return Err(ApiError(StatusCode::CONFLICT, "jeu non détecté : lancez Star Citizen, puis « Se connecter »".into())),
+        _ => return Err(ApiError(StatusCode::CONFLICT, crate::i18n::tr("jeu non détecté : lancez Star Citizen, puis « Se connecter »", "game not detected: start Star Citizen, then \"Connect\"").into())),
     }
     load_actions(&app).await.map_err(|e| ApiError(StatusCode::BAD_GATEWAY, format!("{e:#}")))?;
     load_labels(&app).await;

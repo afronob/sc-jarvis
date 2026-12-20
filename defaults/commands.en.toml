@@ -1,7 +1,8 @@
 # Voice commands: each phrase the player says maps to one game action.
 # Edited by jarvis-admin; comments other than this header are not kept.
 #
-# - Phrases are lowercase French words that the Vosk model knows.
+# - `lang`: fr or en (speech model, voice, spoken reasons, game labels, admin page).
+# - Phrases are lowercase words of that language that the Vosk model knows.
 # - `action` must be an id from `list-actions` (the game's allowlist).
 # - `hold_ms` (optional) holds the action; only for actions listed as holdable.
 # - `when` (optional) runs the command only in that flight state, e.g. { gear = "retracted" }.
@@ -15,17 +16,18 @@
 #   third_party/piper-voices), piper_speaker (multi-speaker voices, e.g. "pierre"), volume 0..1, speed 0.5..2, and say_ok / say_skipped / say_failed.
 
 min_confidence = 0.6
+lang = "en"
 command = []
 
 [replies]
-ok = ["C'est fait.", "Bien reçu.", "Exécuté."]
-skipped = ["Inutile, {reason}.", "Je ne fais rien : {reason}."]
-failed = ["Impossible : {reason}.", "Échec, {reason}."]
+ok = ["Done.", "Copy that.", "Executed."]
+skipped = ["No need, {reason}.", "Nothing to do: {reason}."]
+failed = ["Unable: {reason}.", "Failed, {reason}."]
 
 [speech]
 enabled = true
 engine = "auto"
-piper_voice = "fr_FR-siwis-medium"
+piper_voice = "en_GB-northern_english_male-medium"
 volume = 1.0
 speed = 1.0
 say_ok = true
@@ -34,7 +36,7 @@ say_failed = true
 
 [[flow]]
 name = "Landing Gear OUT"
-phrases = ["sort le train"]
+phrases = ["gear down", "deploy landing gear"]
 start = "condition"
 
 [flow.nodes.action]
@@ -58,7 +60,7 @@ outcome = "failed"
 [flow.nodes.ok]
 type = "reply"
 outcome = "ok"
-text = ["Train sorti.", "Train d'atterrissage déployé."]
+text = ["Gear down.", "Landing gear deployed."]
 
 [flow.layout]
 action = [280.0, 40.0]
@@ -68,7 +70,7 @@ ok = [520.0, 40.0]
 
 [[flow]]
 name = "Landing Gear IN"
-phrases = ["rentre le train", "rentrer le train"]
+phrases = ["gear up", "retract landing gear"]
 start = "condition"
 
 [flow.nodes.action]
@@ -92,7 +94,7 @@ outcome = "failed"
 [flow.nodes.ok]
 type = "reply"
 outcome = "ok"
-text = ["Train rentré.", "Train d'atterrissage rentré."]
+text = ["Gear up.", "Landing gear retracted."]
 
 [flow.layout]
 action = [280.0, 40.0]
@@ -102,7 +104,7 @@ ok = [520.0, 40.0]
 
 [[flow]]
 name = "Landing Gear"
-phrases = ["train d'atterrissage"]
+phrases = ["landing gear"]
 start = "si1"
 
 [flow.nodes.action]
@@ -134,12 +136,12 @@ gear = "retracted"
 [flow.nodes.reponse1]
 type = "reply"
 outcome = "ok"
-text = ["Train d'atterrissage sorti."]
+text = ["Landing gear deployed."]
 
 [flow.nodes.reponse2]
 type = "reply"
 outcome = "ok"
-text = ["Train d'atterrissage rentré."]
+text = ["Landing gear retracted."]
 
 [flow.nodes.si1]
 type = "if"
@@ -168,7 +170,7 @@ si2 = [290.0, 330.0]
 
 [[flow]]
 name = "Quantum Mode"
-phrases = ["mode quantique", "quantique"]
+phrases = ["quantum mode", "quantum"]
 start = "si1"
 
 [flow.nodes.action]
@@ -225,7 +227,7 @@ si1 = [40.0, 200.0]
 
 [[flow]]
 name = "Fight Mode"
-phrases = ["mode combat"]
+phrases = ["combat mode", "fight mode"]
 start = "si1"
 
 [flow.nodes.action1]

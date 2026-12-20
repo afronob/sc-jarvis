@@ -110,7 +110,7 @@ impl Supervisor {
     pub async fn start(&self, launch: Launch, passphrase: Option<String>) -> Result<Status> {
         let mut guard = self.running.lock().await;
         if guard.is_some() {
-            bail!("jarvis tourne déjà");
+            bail!("{}", crate::i18n::tr("jarvis tourne déjà", "jarvis is already running"));
         }
         if !self.binary.exists() {
             bail!("{} introuvable : lancez `cargo build --bins`", self.binary.display());
@@ -119,7 +119,7 @@ impl Supervisor {
         // From the page, else from the environment or .env (passed on, whatever jarvis's folder).
         let passphrase = passphrase.filter(|p| !p.trim().is_empty()).or_else(crate::env_passphrase);
         if live && passphrase.is_none() {
-            bail!("passphrase du jeu requise pour le mode jeu");
+            bail!("{}", crate::i18n::tr("passphrase du jeu requise pour le mode jeu", "game passphrase needed for game mode"));
         }
 
         let mut cmd = Command::new(&self.binary);
@@ -171,9 +171,9 @@ impl Supervisor {
                 }
             };
             let mut text = match stopped {
-                None => "jarvis arrêté".to_owned(),
-                Some(s) if s.success() => "jarvis s'est terminé".to_owned(),
-                Some(s) => format!("jarvis s'est arrêté avec une erreur ({s})"),
+                None => crate::i18n::tr("jarvis arrêté", "jarvis stopped").to_owned(),
+                Some(s) if s.success() => crate::i18n::tr("jarvis s'est terminé", "jarvis exited").to_owned(),
+                Some(s) => format!("{} ({s})", crate::i18n::tr("jarvis s'est arrêté avec une erreur", "jarvis stopped with an error")),
             };
             if stopped.is_some_and(|s| !s.success()) {
                 let tail: Vec<String> = stderr_tail.lock().map(|t| t.iter().cloned().collect()).unwrap_or_default();
@@ -190,7 +190,7 @@ impl Supervisor {
             }
         });
 
-        self.journal.log(Event::new("info").detail(format!("jarvis lancé depuis la page (pid {pid})")));
+        self.journal.log(Event::new("info").detail(format!("{} (pid {pid})", crate::i18n::tr("jarvis lancé depuis la page", "jarvis started from the page"))));
         Ok(self.status().await)
     }
 
@@ -208,7 +208,7 @@ impl Supervisor {
             }
             tokio::time::sleep(std::time::Duration::from_millis(100)).await;
         }
-        bail!("jarvis ne s'arrête pas")
+        bail!("{}", crate::i18n::tr("jarvis ne s'arrête pas", "jarvis won't stop"))
     }
 
     /// Stops jarvis and starts it again with the same mode, input and passphrase.
@@ -227,10 +227,10 @@ impl Supervisor {
         let mut guard = self.running.lock().await;
         let Some(running) = guard.as_mut() else { bail!("jarvis ne tourne pas") };
         if running.launch.input != Input::Text {
-            bail!("jarvis écoute le micro : relancez-le en mode texte");
+            bail!("{}", crate::i18n::tr("jarvis écoute le micro : relancez-le en mode texte", "jarvis is listening to the microphone: restart it in text mode"));
         }
         let line = text.replace(['\r', '\n'], " ");
-        let stdin = running.stdin.as_mut().context("entrée de jarvis fermée")?;
+        let stdin = running.stdin.as_mut().context(crate::i18n::tr("entrée de jarvis fermée", "jarvis input closed"))?;
         stdin.write_all(format!("{line}\n").as_bytes()).await?;
         stdin.flush().await?;
         Ok(())

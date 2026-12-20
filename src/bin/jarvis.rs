@@ -26,7 +26,6 @@ use sc_jarvis::voice::{self, Utterance};
 use tokio::sync::mpsc;
 use tokio::task::JoinSet;
 
-const DEFAULT_MODEL: &str = "third_party/models/vosk-model-small-fr-0.22";
 const CONNECT_WAIT: Duration = Duration::from_secs(15);
 
 struct Args {
@@ -35,6 +34,7 @@ struct Args {
     wav: Option<String>,
     dry_run: bool,
     config: PathBuf,
+    /// Empty: the model of the config's language.
     model: String,
     log: PathBuf,
 }
@@ -46,7 +46,7 @@ fn parse_args() -> Result<Args> {
         wav: None,
         dry_run: false,
         config: "commands.toml".into(),
-        model: DEFAULT_MODEL.into(),
+        model: String::new(),
         log: journal::DEFAULT_LOG.into(),
     };
     let mut it = std::env::args().skip(1);
@@ -75,14 +75,27 @@ fn info(journal: &Journal, text: impl Into<String>) {
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    let args = parse_args()?;
-    let table = Arc::new(CommandTable::load(&args.config)?);
+    let mut args = parse_args()?;
+    let mut table = CommandTable::load(&args.config)?;
+    let lang = table.lang;
+    sc_jarvis::i18n::set(lang);
+    if args.model.is_empty() {
+        args.model = format!("third_party/models/{}", lang.vosk_model());
+    }
+    // A voice of the other language would read the replies with the wrong accent.
+    if !table.speech.piper_voice.starts_with(lang.voice_prefix()) {
+        table.speech.piper_voice = lang.default_voice().into();
+        table.speech.piper_speaker.clear();
+    }
+    let table = Arc::new(table);
     let flows: Arc<Vec<Flow>> = Arc::new(table.all_flows());
     let journal = Arc::new(Journal::open(&args.log));
+    let tr = sc_jarvis::i18n::tr;
     journal.log(Event::new("start").detail(format!(
-        "jarvis démarré ({}{})",
-        if args.mock { "mock" } else { "jeu" },
-        if args.dry_run { ", essai à blanc" } else { "" }
+        "{} ({}{})",
+        tr("jarvis démarré", "jarvis started"),
+        if args.mock { "mock" } else { tr("jeu", "game") },
+        if args.dry_run { tr(", essai à blanc", ", dry run") } else { "" }
     )));
 
     let game = if args.mock {
@@ -90,7 +103,7 @@ async fn main() -> Result<()> {
     } else {
         let game = Game::live(sc_jarvis::game_passphrase()?);
         if !game.wait_connected(CONNECT_WAIT).await? {
-            info(&journal, format!("warning: jeu injoignable ({}), nouvelle tentative en arrière-plan", game.status()));
+            info(&journal, format!("warning: {} ({}), {}", tr("jeu injoignable", "game unreachable"), game.status(), tr("nouvelle tentative en arrière-plan", "retrying in the background")));
         }
         game
     };
@@ -126,7 +139,7 @@ async fn main() -> Result<()> {
                 continue;
             }
             last = Some(text.clone());
-            eprintln!("  état : {text}");
+            eprintln!("  {} {text}", sc_jarvis::i18n::tr("état :", "state:"));
             let mut event = Event::new("state").detail(text);
             event.state = serde_json::to_value(&state).ok();
             state_journal.log(event);
@@ -210,7 +223,10 @@ async fn main() -> Result<()> {
         };
         while tasks.try_join_next().is_some() {}
         if !running.lock().unwrap().insert(index) {
-            info(&journal, format!("« {} » est déjà en cours", flows[index].label()));
+            info(&journal, match sc_jarvis::i18n::lang() {
+                sc_jarvis::i18n::Lang::Fr => format!("« {} » est déjà en cours", flows[index].label()),
+                sc_jarvis::i18n::Lang::En => format!("\"{}\" is already running", flows[index].label()),
+            });
             continue;
         }
         let (runner, flows, running, confidence) = (runner.clone(), flows.clone(), running.clone(), u.confidence);

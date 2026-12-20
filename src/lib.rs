@@ -1,6 +1,11 @@
 //! Shared helpers for sc-jarvis: connection setup, passphrase input and the mock game.
 
 pub mod commands;
+pub mod game;
+pub mod journal;
+pub mod speech;
+pub mod state;
+pub mod supervisor;
 pub mod voice;
 
 use std::io::{self, BufRead, Write};
@@ -45,12 +50,15 @@ pub async fn open_session(use_mock: bool) -> anyhow::Result<Session> {
         return Ok(Session { link, _mock: Some(mock) });
     }
 
-    let passphrase = Passphrase::parse(&read_passphrase()?)?;
-    if passphrase.is_none() {
-        anyhow::bail!("no passphrase: copy it from Options > Comms, FOIP, VR & Head Tracking");
-    }
-    let link = connect(GAME_ADDR, passphrase.as_ref()).await?;
+    let passphrase = game_passphrase()?;
+    let link = connect(GAME_ADDR, Some(&passphrase)).await?;
     Ok(Session { link, _mock: None })
+}
+
+/// The game passphrase, from `SC_TELEMETRY_PASSPHRASE` or stdin. Never from the command line.
+pub fn game_passphrase() -> anyhow::Result<Passphrase> {
+    Passphrase::parse(&read_passphrase()?)?
+        .ok_or_else(|| anyhow::anyhow!("no passphrase: copy it from Options > Comms, FOIP, VR & Head Tracking"))
 }
 
 fn read_passphrase() -> io::Result<String> {

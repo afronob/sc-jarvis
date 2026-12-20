@@ -1,0 +1,331 @@
+//! Local admin page for commands.toml: edit phrases, actions, conditions and replies,
+//! test actions on the game, and follow jarvis's log live.
+//!
+//!     cargo run --bin jarvis-admin                  actions from actions.json, no game
+//!     cargo run --bin jarvis-admin -- --mock        mock game (list + test actions)
+//!     cargo run --bin jarvis-admin -- --live        real game (asks for the passphrase)
+//!
+//! Options: --config <commands.toml>  --actions <actions.json>  --log <jarvis-log.jsonl>  --port <8787>
+//!
+//! The page can also start and stop jarvis (built next to this executable: `cargo build --bins`).
+//!
+//! Listens on 127.0.0.1 only, without authentication. Restart jarvis after saving.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
+
+use anyhow::{Context, Result};
+use axum::extract::{Query, State};
+use axum::http::StatusCode;
+use axum::response::{Html, IntoResponse, Response};
+use axum::routing::{get, post, put};
+use axum::{Json, Router};
+use sc_jarvis::commands::CommandTable;
+use sc_jarvis::game::Game;
+use sc_jarvis::journal::{self, Event, Journal};
+use sc_jarvis::speech::{self, Speaker, SpeechSettings};
+use sc_jarvis::supervisor::{Launch, Status, Supervisor};
+use serde::{Deserialize, Serialize};
+use tokio::sync::{Mutex, RwLock};
+
+const PAGE: &str = include_str!("../admin.html");
+/// On first load, the page gets about this much of the end of the log.
+const LOG_TAIL: u64 = 128 * 1024;
+
+#[derive(Clone, Serialize, Deserialize)]
+struct Action {
+    name: String,
+    category: String,
+    holdable: bool,
+}
+
+struct App {
+    config: PathBuf,
+    actions_file: PathBuf,
+    actions: RwLock<Vec<Action>>,
+    /// The game or mock connection, when started with --mock or --live.
+    game: Option<Game>,
+    mode: &'static str,
+    journal: Arc<Journal>,
+    /// jarvis, started from the page.
+    jarvis: Supervisor,
+    /// For the page's "Écouter" buttons.
+    speaker: Speaker,
+    /// Serialises saves, so two tabs can't interleave writes.
+    save_lock: Mutex<()>,
+}
+
+struct Args {
+    mock: bool,
+    live: bool,
+    config: PathBuf,
+    actions: PathBuf,
+    log: PathBuf,
+    port: u16,
+}
+
+fn parse_args() -> Result<Args> {
+    let mut args = Args {
+        mock: false,
+        live: false,
+        config: "commands.toml".into(),
+        actions: "actions.json".into(),
+        log: journal::DEFAULT_LOG.into(),
+        port: 8787,
+    };
+    let mut it = std::env::args().skip(1);
+    let need = |name: &str, v: Option<String>| v.ok_or_else(|| anyhow::anyhow!("{name} needs a value"));
+    while let Some(arg) = it.next() {
+        match arg.as_str() {
+            "--mock" => args.mock = true,
+            "--live" => args.live = true,
+            "--config" => args.config = need("--config", it.next())?.into(),
+            "--actions" => args.actions = need("--actions", it.next())?.into(),
+            "--log" => args.log = need("--log", it.next())?.into(),
+            "--port" => args.port = need("--port", it.next())?.parse().context("--port")?,
+            other => anyhow::bail!("unknown option {other}"),
+        }
+    }
+    if args.mock && args.live {
+        anyhow::bail!("--mock and --live exclude each other");
+    }
+    Ok(args)
+}
+
+#[tokio::main]
+async fn main() -> Result<()> {
+    let args = parse_args()?;
+    CommandTable::load(&args.config)?; // fail early on a broken file
+
+    let game = if args.mock {
+        Some(Game::mock().await?)
+    } else if args.live {
+        let game = Game::live(sc_jarvis::game_passphrase()?);
+        if !game.wait_connected(Duration::from_secs(10)).await? {
+            eprintln!("warning: game not reachable yet ({}), still trying", game.status());
+        }
+        Some(game)
+    } else {
+        None
+    };
+    let mode = if args.mock { "mock" } else if args.live { "game" } else { "offline" };
+
+    let journal = Arc::new(Journal::open(&args.log));
+    let jarvis = Supervisor::new(args.config.clone(), args.log.clone(), journal.clone());
+    let speaker = {
+        let journal = journal.clone();
+        Speaker::new(move |text| {
+            eprintln!("{text}");
+            journal.log(Event::new("info").detail(text));
+        })
+    };
+    let app = Arc::new(App {
+        config: args.config,
+        actions_file: args.actions,
+        actions: RwLock::new(Vec::new()),
+        game,
+        mode,
+        journal,
+        jarvis,
+        speaker,
+        save_lock: Mutex::new(()),
+    });
+    match load_actions(&app).await {
+        Ok(n) => eprintln!("{n} actions ({mode})"),
+        Err(e) => eprintln!("warning: no action list: {e:#}"),
+    }
+
+    let router = Router::new()
+        .route("/", get(|| async { Html(PAGE) }))
+        .route("/api/state", get(state))
+        .route("/api/config", put(save_config))
+        .route("/api/actions/refresh", post(refresh_actions))
+        .route("/api/trigger", post(trigger))
+        .route("/api/log", get(read_log))
+        .route("/api/voices", get(voices))
+        .route("/api/speak", post(speak))
+        .route("/api/jarvis", get(jarvis_status))
+        .route("/api/jarvis/start", post(jarvis_start))
+        .route("/api/jarvis/stop", post(jarvis_stop))
+        .route("/api/jarvis/restart", post(jarvis_restart))
+        .route("/api/jarvis/say", post(jarvis_say))
+        .with_state(app);
+
+    let addr = std::net::SocketAddr::from(([127, 0, 0, 1], args.port));
+    let listener = tokio::net::TcpListener::bind(addr).await.with_context(|| format!("binding {addr}"))?;
+    eprintln!("admin page: http://{addr}/  (Ctrl+C to quit)");
+    axum::serve(listener, router).await?;
+    Ok(())
+}
+
+/// Fills the action list from the game when connected, else from the JSON file of list-actions.
+async fn load_actions(app: &App) -> Result<usize> {
+    let from_game = match &app.game {
+        Some(game) => Some(game.actions().await?).filter(|list| !list.is_empty()),
+        None => None,
+    };
+    let mut actions: Vec<Action> = match from_game {
+        Some(list) => list
+            .into_iter()
+            .map(|a| Action { name: a.action_name, category: a.category, holdable: a.holdable })
+            .collect(),
+        None => {
+            let text = std::fs::read_to_string(&app.actions_file).with_context(|| {
+                format!("{} not found: run list-actions --json, or start with --mock / --live", app.actions_file.display())
+            })?;
+            serde_json::from_str(&text).with_context(|| format!("parsing {}", app.actions_file.display()))?
+        }
+    };
+    actions.sort_by(|a, b| (&a.category, &a.name).cmp(&(&b.category, &b.name)));
+    let n = actions.len();
+    *app.actions.write().await = actions;
+    Ok(n)
+}
+
+struct ApiError(StatusCode, String);
+
+impl IntoResponse for ApiError {
+    fn into_response(self) -> Response {
+        (self.0, Json(serde_json::json!({ "error": self.1 }))).into_response()
+    }
+}
+
+fn bad(e: anyhow::Error) -> ApiError {
+    ApiError(StatusCode::BAD_REQUEST, format!("{e:#}"))
+}
+
+#[derive(Serialize)]
+struct StateBody {
+    config: CommandTable,
+    config_path: String,
+    actions: Vec<Action>,
+    mode: &'static str,
+    log_path: String,
+}
+
+async fn state(State(app): State<Arc<App>>) -> Result<Json<StateBody>, ApiError> {
+    let config = CommandTable::load(&app.config).map_err(bad)?;
+    Ok(Json(StateBody {
+        config,
+        config_path: app.config.display().to_string(),
+        actions: app.actions.read().await.clone(),
+        mode: app.mode,
+        log_path: app.journal.path().display().to_string(),
+    }))
+}
+
+async fn save_config(State(app): State<Arc<App>>, Json(table): Json<CommandTable>) -> Result<Json<CommandTable>, ApiError> {
+    let table = table.normalized().map_err(bad)?;
+    let _guard = app.save_lock.lock().await;
+    table.save(&app.config).map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")))?;
+    let text = format!("{} commandes enregistrées dans {}", table.commands.len(), app.config.display());
+    eprintln!("{text}");
+    app.journal.log(Event::new("info").detail(format!("{text} (redémarrer jarvis pour appliquer)")));
+    Ok(Json(table))
+}
+
+async fn refresh_actions(State(app): State<Arc<App>>) -> Result<Json<Vec<Action>>, ApiError> {
+    load_actions(&app).await.map_err(|e| ApiError(StatusCode::BAD_GATEWAY, format!("{e:#}")))?;
+    Ok(Json(app.actions.read().await.clone()))
+}
+
+#[derive(Deserialize)]
+struct TriggerBody {
+    action: String,
+    hold_ms: Option<u32>,
+}
+
+async fn trigger(State(app): State<Arc<App>>, Json(body): Json<TriggerBody>) -> Result<Json<serde_json::Value>, ApiError> {
+    let Some(game) = &app.game else {
+        return Err(ApiError(StatusCode::CONFLICT, "not connected: start jarvis-admin with --mock or --live".into()));
+    };
+    let result = game.trigger(&body.action, body.hold_ms).await;
+    let mut event = Event::new("test").action(&body.action);
+    let answer = match &result {
+        Ok(status) => {
+            event = event.detail(status.clone());
+            if !status.ends_with("_OK") {
+                event = event.reason(journal::status_reason(status));
+            }
+            Ok(Json(serde_json::json!({ "status": status })))
+        }
+        Err(reason) => {
+            event = event.reason(reason.clone());
+            Err(ApiError(StatusCode::BAD_GATEWAY, reason.clone()))
+        }
+    };
+    app.journal.log(event);
+    answer
+}
+
+#[derive(Deserialize)]
+struct LogQuery {
+    /// Byte offset from the previous answer; absent on first load.
+    from: Option<u64>,
+}
+
+async fn read_log(State(app): State<Arc<App>>, Query(q): Query<LogQuery>) -> Result<Json<serde_json::Value>, ApiError> {
+    let path = app.journal.path().to_owned();
+    let (events, next) = tokio::task::spawn_blocking(move || journal::read_from(&path, q.from, LOG_TAIL))
+        .await
+        .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+        .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    Ok(Json(serde_json::json!({ "events": events, "next": next })))
+}
+
+async fn jarvis_status(State(app): State<Arc<App>>) -> Json<Status> {
+    Json(app.jarvis.status().await)
+}
+
+#[derive(Deserialize)]
+struct StartBody {
+    #[serde(flatten)]
+    launch: Launch,
+    /// Live modes only, when the admin's environment has none. Goes to jarvis's environment.
+    passphrase: Option<String>,
+}
+
+async fn jarvis_start(State(app): State<Arc<App>>, Json(body): Json<StartBody>) -> Result<Json<Status>, ApiError> {
+    app.jarvis.start(body.launch, body.passphrase).await.map(Json).map_err(bad)
+}
+
+async fn jarvis_stop(State(app): State<Arc<App>>) -> Result<Json<Status>, ApiError> {
+    app.jarvis.stop().await.map_err(bad)?;
+    Ok(Json(app.jarvis.status().await))
+}
+
+#[derive(Deserialize)]
+struct SayBody {
+    text: String,
+}
+
+async fn jarvis_say(State(app): State<Arc<App>>, Json(body): Json<SayBody>) -> Result<StatusCode, ApiError> {
+    app.jarvis.say(&body.text).await.map_err(bad)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+async fn jarvis_restart(State(app): State<Arc<App>>) -> Result<Json<Status>, ApiError> {
+    app.jarvis.restart().await.map(Json).map_err(bad)
+}
+async fn voices() -> Json<serde_json::Value> {
+    let system = tokio::task::spawn_blocking(speech::system_voices).await.unwrap_or_default();
+    Json(serde_json::json!({
+        "piper": speech::piper_voices(),
+        "piper_installed": speech::piper_binary().exists(),
+        "system": system,
+    }))
+}
+
+#[derive(Deserialize)]
+struct SpeakBody {
+    text: String,
+    speech: SpeechSettings,
+}
+
+/// Says a text with the settings being edited (not yet saved), on this computer.
+async fn speak(State(app): State<Arc<App>>, Json(body): Json<SpeakBody>) -> Result<StatusCode, ApiError> {
+    body.speech.check().map_err(bad)?;
+    let settings = SpeechSettings { enabled: true, ..body.speech };
+    app.speaker.say(&body.text, &settings);
+    Ok(StatusCode::NO_CONTENT)
+}

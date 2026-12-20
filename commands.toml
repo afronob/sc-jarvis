@@ -7,11 +7,47 @@
 #
 # The ids below match the mock. Replace them with the real ids from the game.
 
+# - `when` (optional) runs the command only in that flight state, e.g. { gear = "retracted" }.
+#   Keys: gear, vtol, transformation (retracted | deploying | deployed | retracting),
+#   landed, lights (true | false).
+# - `replies` (optional) what Jarvis answers: ok, skipped, failed. Placeholders {phrase},
+#   {action}, {reason}. A command without its own replies uses the top-level [replies].
+# - [speech] Jarvis's voice: engine auto | piper | system, piper_voice (file name in
+#   third_party/piper-voices), volume 0..1, speed 0.5..2, and say_ok / say_skipped / say_failed.
+
 # Minimum average word confidence (0..1) to accept a phrase.
 min_confidence = 0.6
 
+[replies]
+ok = ["C'est fait.", "Bien reçu.", "Exécuté."]
+skipped = ["Inutile, {reason}.", "Je ne fais rien : {reason}."]
+failed = ["Impossible : {reason}.", "Échec, {reason}."]
+
+[speech]
+enabled = true
+engine = "auto"                  # Piper if installed, else the system voice
+piper_voice = "fr_FR-tom-medium"
+system_voice = ""                # empty: the first French system voice
+volume = 1.0
+speed = 1.0
+say_ok = true
+say_skipped = true
+say_failed = true
+
 [[command]]
-phrases = ["train d'atterrissage", "sortir le train", "rentrer le train"]
+phrases = ["sortir le train"]
+action = "v_toggle_landing_system"
+when = { gear = "retracted" }
+replies = { ok = ["Train sorti.", "Train d'atterrissage déployé."] }
+
+[[command]]
+phrases = ["rentrer le train"]
+action = "v_toggle_landing_system"
+when = { gear = "deployed" }
+replies = { ok = ["Train rentré.", "Train d'atterrissage rentré."] }
+
+[[command]]
+phrases = ["train d'atterrissage"]
 action = "v_toggle_landing_system"
 
 [[command]]

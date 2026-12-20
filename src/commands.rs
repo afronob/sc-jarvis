@@ -3,22 +3,84 @@
 use std::path::Path;
 
 use anyhow::{bail, Context, Result};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Deserialize)]
+use crate::speech::SpeechSettings;
+use crate::state::When;
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct CommandTable {
     #[serde(default = "default_confidence")]
     pub min_confidence: f32,
-    #[serde(rename = "command")]
+    /// Default replies, for commands that don't set their own.
+    #[serde(default, skip_serializing_if = "Replies::is_empty")]
+    pub replies: Replies,
+    /// Jarvis's voice.
+    #[serde(default)]
+    pub speech: SpeechSettings,
+    #[serde(rename = "command", default)]
     pub commands: Vec<Command>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct Command {
     pub phrases: Vec<String>,
     pub action: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hold_ms: Option<u32>,
+    /// Flight state the command needs; it is skipped otherwise.
+    #[serde(default, skip_serializing_if = "When::is_empty")]
+    pub when: When,
+    /// Replies for this command; an empty list falls back to the table's.
+    #[serde(default, skip_serializing_if = "Replies::is_empty")]
+    pub replies: Replies,
 }
+
+/// What Jarvis can answer, per outcome. One reply is picked at random.
+/// Placeholders: `{phrase}`, `{action}`, `{reason}`.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Replies {
+    /// The game ran the action.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ok: Vec<String>,
+    /// The `when` condition didn't hold: nothing was sent.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub skipped: Vec<String>,
+    /// The game refused the action, or isn't reachable.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub failed: Vec<String>,
+}
+
+impl Replies {
+    pub fn is_empty(&self) -> bool {
+        self.ok.is_empty() && self.skipped.is_empty() && self.failed.is_empty()
+    }
+
+    fn tidy(&mut self) {
+        for list in [&mut self.ok, &mut self.skipped, &mut self.failed] {
+            list.iter_mut().for_each(|r| *r = r.trim().to_owned());
+            list.retain(|r| !r.is_empty());
+        }
+    }
+}
+
+/// Comment written at the top of commands.toml on save (the admin page rewrites the file).
+const SAVE_HEADER: &str = "# Voice commands: each phrase the player says maps to one game action.
+# Edited by jarvis-admin; comments other than this header are not kept.
+#
+# - Phrases are lowercase French words that the Vosk model knows.
+# - `action` must be an id from `list-actions` (the game's allowlist).
+# - `hold_ms` (optional) holds the action; only for actions listed as holdable.
+# - `when` (optional) runs the command only in that flight state, e.g. { gear = \"retracted\" }.
+#   Keys: gear, vtol, transformation (retracted | deploying | deployed | retracting),
+#   landed, lights (true | false).
+# - `replies` (optional) what Jarvis answers: ok, skipped, failed. Placeholders {phrase},
+#   {action}, {reason}. A command without its own replies uses the top-level [replies].
+# - [speech] Jarvis's voice: engine auto | piper | system, piper_voice (file name in
+#   third_party/piper-voices), volume 0..1, speed 0.5..2, and say_ok / say_skipped / say_failed.
+
+";
 
 fn default_confidence() -> f32 {
     0.6
@@ -33,20 +95,43 @@ impl CommandTable {
     pub fn load(path: &Path) -> Result<Self> {
         let text = std::fs::read_to_string(path)
             .with_context(|| format!("reading {}", path.display()))?;
-        let mut table: CommandTable =
+        let table: CommandTable =
             toml::from_str(&text).with_context(|| format!("parsing {}", path.display()))?;
-        for command in &mut table.commands {
-            for phrase in &mut command.phrases {
-                *phrase = normalize(phrase);
-            }
+        table.normalized()
+    }
+
+    /// Normalises every phrase, drops empty ones, and checks the table.
+    pub fn normalized(mut self) -> Result<Self> {
+        self.replies.tidy();
+        for command in &mut self.commands {
+            command.replies.tidy();
+            command.action = command.action.trim().to_owned();
+            command.phrases = command.phrases.iter().map(|p| normalize(p)).filter(|p| !p.is_empty()).collect();
         }
-        table.check()?;
-        Ok(table)
+        self.check()?;
+        Ok(self)
+    }
+
+    /// Writes the table as TOML, through a temporary file so a crash never leaves half a file.
+    pub fn save(&self, path: &Path) -> Result<()> {
+        let body = toml::to_string_pretty(self).context("serialising commands")?;
+        let text = format!("{SAVE_HEADER}{body}");
+        let tmp = path.with_extension("toml.tmp");
+        std::fs::write(&tmp, text).with_context(|| format!("writing {}", tmp.display()))?;
+        std::fs::rename(&tmp, path).with_context(|| format!("replacing {}", path.display()))?;
+        Ok(())
     }
 
     fn check(&self) -> Result<()> {
+        if !(0.0..=1.0).contains(&self.min_confidence) {
+            bail!("min_confidence must be between 0 and 1");
+        }
+        self.speech.check()?;
         let mut seen = std::collections::HashSet::new();
         for command in &self.commands {
+            if command.action.is_empty() {
+                bail!("a command has no action");
+            }
             if command.phrases.is_empty() {
                 bail!("command {} has no phrase", command.action);
             }

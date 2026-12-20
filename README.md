@@ -13,8 +13,11 @@ Say a phrase from `commands.toml`, and the game runs the matching action via
 - Rust 1.88 or later, and `protoc` (the SDK build runs it).
 - Fedora: `sudo dnf install rust cargo protobuf-compiler alsa-lib-devel gcc pkgconf-pkg-config unzip`
 - Windows: Visual Studio Build Tools (C++), `rustup`, `protoc` (`winget install Google.Protobuf`).
-- Vosk library and French model: `scripts/fetch-deps.sh` (Linux) or
-  `scripts\fetch-deps.ps1` (Windows). They go to `third_party/`, which git ignores.
+- Vosk library, French model, and [Piper](https://github.com/rhasspy/piper) with a French
+  voice: `scripts/fetch-deps.sh` (Linux) or `scripts\fetch-deps.ps1` (Windows). They go to
+  `third_party/`, which git ignores. More voices: `scripts\fetch-deps.ps1 -Voices tom,siwis,upmc`
+  (Linux: `scripts/fetch-deps.sh tom siwis upmc`).
+- Fallback voice on Linux: `spd-say` (Fedora: `sudo dnf install speech-dispatcher-utils`).
 
 ## Game settings
 
@@ -35,6 +38,61 @@ cargo run --bin jarvis                                # microphone, real game
 
 Options: `--config <file>` (default `commands.toml`),
 `--model <dir>` (default `third_party/models/vosk-model-small-fr-0.22`).
+
+### Admin page
+
+```
+cargo build --bins                          # jarvis and jarvis-admin
+cargo run --bin jarvis-admin                # actions from actions.json, no game
+cargo run --bin jarvis-admin -- --mock      # mock game: list and test actions
+cargo run --bin jarvis-admin -- --live      # real game (asks for the passphrase)
+```
+
+Open http://127.0.0.1:8787/ to edit `commands.toml`: phrases, actions, `hold_ms`,
+minimum confidence. One action can have several phrases, and several entries (for
+example one with `hold_ms`). "Tester" triggers the action in the game. It listens on
+127.0.0.1 only, without authentication. Saving rewrites the file (comments are not
+kept); restart `jarvis` to apply. Options: `--config`, `--actions`, `--log`, `--port`.
+
+The **Jarvis** bar starts, stops and restarts jarvis (mock, game dry run, game; microphone
+or text typed in the page). The dot and the button stay green while it runs. It runs the
+`jarvis` binary next to `jarvis-admin`, so build both first: `cargo build --bins`. For the
+game modes, the passphrase comes from `SC_TELEMETRY_PASSPHRASE`, or from the page, which
+passes it to jarvis's environment and keeps it in memory only.
+
+The page also shows a live console: what jarvis heard, the action, the result and its
+reply, plus the flight state. jarvis writes these events to `jarvis-log.jsonl`
+(`--log` to change it); the page reads the same file.
+
+### Conditions and replies
+
+A command can require a flight state, read from the telemetry stream. If the state
+doesn't match, nothing is sent to the game:
+
+```toml
+[[command]]
+phrases = ["sortir le train"]
+action = "v_toggle_landing_system"
+when = { gear = "retracted" }
+replies = { ok = ["Train sorti."], skipped = ["Inutile, {reason}."] }
+```
+
+`when` keys: `gear`, `vtol`, `transformation` (`retracted`, `deploying`, `deployed`,
+`retracting`), `landed`, `lights` (`true`, `false`). An unknown state (no vehicle) blocks
+the command. Replies per outcome: `ok`, `skipped` (condition not met), `failed` (refused
+by the game, or not connected); one is picked at random. Placeholders: `{phrase}`,
+`{action}`, `{reason}`. Commands without replies use the top-level `[replies]`.
+
+### Voice
+
+Jarvis says its replies with Piper (local neural speech), or with the system voice if
+Piper is missing or fails (Windows SAPI, `spd-say` on Linux). The `[speech]` table sets
+the engine, voice, volume, speed, and which outcomes are said aloud; the admin page edits
+it and has "Écouter" buttons. The microphone is muted while Jarvis speaks, so it never
+hears itself.
+
+With `--mock`, the mock sends no flight state: jarvis simulates the landing gear, which
+`v_toggle_landing_system` moves in 1.5 s.
 
 The action ids in `commands.toml` are the mock's placeholders. Replace them with ids
 from `list-actions`.

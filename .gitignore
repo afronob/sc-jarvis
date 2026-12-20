@@ -2,3 +2,5 @@
 *.capture
 .env
 /third_party
+jarvis-log.jsonl
+*.toml.tmp

@@ -1,0 +1,905 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>sc-jarvis · commandes</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #fff; --ink: #1d2430; --muted: #6b7380; --line: #dde1e7;
+    --accent: #2563eb; --accent-ink: #fff; --warn: #b45309; --warn-bg: #fef3c7;
+    --err: #b91c1c; --err-bg: #fee2e2; --ok: #047857; --ok-bg: #d1fae5; --chip: #eef2ff;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12151b; --panel: #1b2029; --ink: #e6e9ee; --muted: #9aa3b0; --line: #2c3340;
+      --accent: #3b82f6; --warn: #fbbf24; --warn-bg: #3a2e12; --err: #f87171; --err-bg: #3b1717;
+      --ok: #34d399; --ok-bg: #11332a; --chip: #263048;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, sans-serif; background: var(--bg); color: var(--ink); }
+  header {
+    position: sticky; top: 0; z-index: 5; display: flex; gap: 12px; align-items: center; flex-wrap: wrap;
+    padding: 10px 20px; background: var(--panel); border-bottom: 1px solid var(--line);
+  }
+  header h1 { font-size: 16px; margin: 0 8px 0 0; }
+  .badge { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--chip); }
+  .badge.game { background: var(--ok-bg); color: var(--ok); }
+  .badge.offline { background: var(--warn-bg); color: var(--warn); }
+  .path { color: var(--muted); font-size: 12px; font-family: ui-monospace, monospace; }
+  .spacer { flex: 1; }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; padding: 20px; max-width: 1400px; margin: auto; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  button, input, select { font: inherit; color: inherit; }
+  button {
+    border: 1px solid var(--line); background: var(--panel); border-radius: 6px; padding: 5px 10px; cursor: pointer;
+  }
+  button:hover:not(:disabled) { border-color: var(--accent); }
+  button:disabled { opacity: .45; cursor: default; }
+  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  button.danger:hover { border-color: var(--err); color: var(--err); }
+  button.icon { padding: 2px 7px; }
+  input[type=text], input[type=number], input[type=search] {
+    border: 1px solid var(--line); background: var(--bg); border-radius: 6px; padding: 5px 8px; min-width: 0;
+  }
+  input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+  .toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
+  .toolbar input[type=search] { flex: 1; min-width: 180px; }
+  .group { margin-bottom: 14px; }
+  .group-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .group-head code { font-size: 13px; font-weight: 600; }
+  .group-head .cat { color: var(--muted); font-size: 12px; }
+  .cmd { border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin-bottom: 8px; background: var(--bg); }
+  .cmd-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .cmd-row label { color: var(--muted); font-size: 12px; }
+  .cmd-row .action { flex: 1; min-width: 220px; font-family: ui-monospace, monospace; }
+  .cmd-row .hold { width: 90px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; align-items: center; }
+  .chip { display: inline-flex; align-items: center; gap: 4px; background: var(--chip); border-radius: 999px; padding: 2px 4px 2px 10px; }
+  .chip.dup { background: var(--err-bg); color: var(--err); }
+  .chip button { border: 0; background: transparent; padding: 0 5px; line-height: 1; }
+  .chips input { flex: 1; min-width: 180px; }
+  .msgs { margin-top: 6px; font-size: 12px; }
+  .msg.warn { color: var(--warn); }
+  .msg.err { color: var(--err); }
+  .side h2 { font-size: 14px; margin: 0 0 10px; }
+  .side section + section { margin-top: 16px; }
+  .actions-list { max-height: 55vh; overflow: auto; border-top: 1px solid var(--line); }
+  .actions-list .cat { color: var(--muted); font-size: 11px; text-transform: uppercase; margin: 10px 0 4px; letter-spacing: .04em; }
+  .act { display: flex; align-items: center; gap: 6px; padding: 3px 0; font-family: ui-monospace, monospace; font-size: 12px; }
+  .act span.name { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+  .act .n { font-family: system-ui; color: var(--muted); }
+  .test-out { margin-top: 8px; font-size: 13px; min-height: 1.4em; }
+  .empty { color: var(--muted); padding: 20px; text-align: center; }
+  details.more { margin-top: 8px; }
+  details.more > summary { cursor: pointer; color: var(--muted); font-size: 12px; user-select: none; }
+  details.more > summary b { color: var(--ink); font-weight: 500; }
+  .when { display: flex; gap: 10px; flex-wrap: wrap; margin: 8px 0; }
+  .when label { display: flex; flex-direction: column; font-size: 11px; color: var(--muted); gap: 2px; }
+  select { border: 1px solid var(--line); background: var(--bg); border-radius: 6px; padding: 4px 6px; }
+  .replies { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  @media (max-width: 700px) { .replies { grid-template-columns: 1fr; } }
+  .replies label { font-size: 11px; color: var(--muted); display: flex; flex-direction: column; gap: 2px; }
+  textarea {
+    font: inherit; color: inherit; border: 1px solid var(--line); background: var(--bg); border-radius: 6px;
+    padding: 5px 8px; resize: vertical; min-height: 54px;
+  }
+  .hint { font-size: 11px; color: var(--muted); margin-top: 4px; }
+  .console { margin: 0 20px 20px; max-width: 1360px; }
+  @media (min-width: 1400px) { .console { margin: 0 auto 20px; } }
+  .console .toolbar { margin-bottom: 8px; }
+  .console h2 { font-size: 14px; margin: 0; }
+  .console label { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 4px; }
+  .log {
+    height: 280px; overflow: auto; background: var(--bg); border: 1px solid var(--line); border-radius: 8px;
+    padding: 6px 10px; font: 12px/1.5 ui-monospace, monospace;
+  }
+  .log .line { display: flex; gap: 8px; padding: 1px 0; }
+  .log .t { color: var(--muted); flex: none; }
+  .log .k { flex: none; width: 74px; font-weight: 600; }
+  .log .body { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .log .say { display: block; color: var(--accent); }
+  .k.ok { color: var(--ok); } .k.failed { color: var(--err); } .k.skipped, .k.low { color: var(--warn); }
+  .k.state, .k.info, .k.start, .k.unknown, .k.dry, .k.test { color: var(--muted); }
+  .jbar {
+    display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 8px 20px;
+    background: var(--panel); border-bottom: 1px solid var(--line); position: sticky; top: 49px; z-index: 4;
+  }
+  .jbar b { margin-right: 4px; }
+  .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--muted); flex: none; }
+  .jbar.on .dot { background: #22c55e; box-shadow: 0 0 0 3px #22c55e40, 0 0 10px #22c55e; animation: glow 2s ease-in-out infinite; }
+  @keyframes glow { 50% { box-shadow: 0 0 0 5px #22c55e30, 0 0 16px #22c55e; } }
+  button.go { background: var(--panel); }
+  .jbar.on button.go { background: #16a34a; border-color: #16a34a; color: #fff; opacity: 1; cursor: default; }
+  .jbar.starting button.go { background: #ca8a04; border-color: #ca8a04; color: #fff; }
+  button.pulse { border-color: var(--warn); color: var(--warn); animation: glow-warn 1.2s ease-in-out infinite; }
+  @keyframes glow-warn { 50% { box-shadow: 0 0 0 3px #f59e0b55; } }
+  #j-info { color: var(--muted); font-size: 12px; }
+  #j-say { flex: 1; min-width: 220px; }
+  .voice { display: flex; flex-wrap: wrap; gap: 12px 18px; align-items: flex-end; margin-top: 10px; }
+  .voice label { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--muted); }
+  .voice label.inline { flex-direction: row; align-items: center; gap: 5px; font-size: 13px; color: var(--ink); }
+  .voice input[type=range] { width: 140px; }
+  .voice .test { display: flex; gap: 6px; flex: 1; min-width: 260px; }
+  .voice .test input { flex: 1; }
+  .replies label .lbl { display: flex; align-items: center; gap: 4px; }
+  .replies label .lbl button { padding: 0 6px; font-size: 11px; }
+  #toast {
+    position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); padding: 8px 14px; border-radius: 8px;
+    background: var(--ink); color: var(--bg); opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 80vw;
+  }
+  #toast.show { opacity: 1; }
+  #toast.err { background: var(--err); color: #fff; }
+</style>
+</head>
+<body>
+<header>
+  <h1>sc-jarvis · commandes</h1>
+  <span id="mode" class="badge"></span>
+  <span id="path" class="path"></span>
+  <span id="flight" class="badge" title="Dernier état de vol connu (journal de jarvis)" hidden></span>
+  <span class="spacer"></span>
+  <span id="dirty" class="msg warn" hidden>Modifications non enregistrées</span>
+  <button id="reload" title="Relire commands.toml">Recharger</button>
+  <button id="save" class="primary" disabled title="Ctrl+S">Enregistrer</button>
+</header>
+
+<div class="jbar" id="jbar">
+  <span class="dot"></span><b>Jarvis</b>
+  <select id="j-mode" title="Où jarvis envoie les actions">
+    <option value="mock">Mock</option>
+    <option value="dry_run">Jeu, à blanc</option>
+    <option value="live">Jeu</option>
+  </select>
+  <select id="j-input" title="Comment jarvis entend les phrases">
+    <option value="microphone">Micro</option>
+    <option value="text">Texte (saisie ici)</option>
+  </select>
+  <input id="j-pass" type="password" placeholder="passphrase du jeu" autocomplete="off" hidden>
+  <button id="j-start" class="go">Démarrer</button>
+  <button id="j-stop" class="danger">Arrêter</button>
+  <button id="j-restart" title="Relancer pour appliquer la config enregistrée">Redémarrer</button>
+  <span id="j-info"></span>
+  <input id="j-say" type="text" placeholder="Dire à Jarvis… (Entrée)" hidden>
+</div>
+
+<main>
+  <div>
+    <div class="panel">
+      <div class="toolbar">
+        <input id="filter" type="search" placeholder="Filtrer par phrase ou action…">
+        <label>Confiance min.
+          <input id="conf" type="number" min="0" max="1" step="0.05" style="width:80px">
+        </label>
+        <button id="add">+ Commande</button>
+      </div>
+      <details class="more" id="voice-panel" style="margin:0 0 10px">
+        <summary><b>Voix de Jarvis</b> <span id="voice-sum"></span></summary>
+        <div id="voice-box"></div>
+      </details>
+      <details class="more" id="defaults" style="margin:0 0 14px">
+        <summary><b>Réponses par défaut de Jarvis</b> : pour les commandes sans réponses propres</summary>
+        <div class="replies" id="default-replies" style="margin-top:8px"></div>
+        <div class="hint">Une réponse par ligne, tirée au hasard. Variables : {phrase}, {action}, {reason}.</div>
+      </details>
+      <div id="list"></div>
+    </div>
+  </div>
+
+  <aside class="side">
+    <div class="panel">
+      <section>
+        <h2>Tester une phrase</h2>
+        <input id="phrase" type="text" placeholder="ex. sortir le train" style="width:100%">
+        <div id="phrase-out" class="test-out"></div>
+      </section>
+      <section>
+        <div class="group-head">
+          <h2 style="margin:0">Actions du jeu</h2>
+          <span class="spacer"></span>
+          <button id="refresh" class="icon" title="Relire la liste depuis le jeu">↻</button>
+        </div>
+        <input id="act-filter" type="search" placeholder="Chercher une action…" style="width:100%;margin-bottom:6px">
+        <div id="actions" class="actions-list"></div>
+      </section>
+    </div>
+  </aside>
+</main>
+
+<section class="panel console">
+  <div class="toolbar">
+    <h2>Console</h2>
+    <span id="log-path" class="path"></span>
+    <span class="spacer"></span>
+    <label><input type="checkbox" id="log-state" checked> état de vol</label>
+    <label><input type="checkbox" id="log-noise" checked> non reconnus</label>
+    <button id="log-pause">Pause</button>
+    <button id="log-clear">Vider l'affichage</button>
+  </div>
+  <div id="log" class="log"></div>
+</section>
+
+<datalist id="action-names"></datalist>
+<div id="toast"></div>
+
+<script>
+"use strict";
+const $ = (s) => document.querySelector(s);
+const state = { table: { min_confidence: 0.6, replies: {}, command: [] }, actions: [], mode: "offline", dirty: false };
+let uid = 0;
+/** Commands whose "condition et réponses" block is open, kept across re-renders. */
+const openMore = new Set();
+
+const DEPLOY = [["", "peu importe"], ["retracted", "rentré"], ["deploying", "en sortie"], ["deployed", "sorti"], ["retracting", "en rentrée"]];
+const BOOL = (yes, no) => [["", "peu importe"], ["true", yes], ["false", no]];
+const WHEN_FIELDS = [
+  ["gear", "Train", DEPLOY],
+  ["landed", "Vaisseau", BOOL("posé", "en vol")],
+  ["lights", "Feux", BOOL("allumés", "éteints")],
+  ["vtol", "VTOL", DEPLOY],
+  ["transformation", "Transformation", DEPLOY],
+];
+const OUTCOMES = [["ok", "Action réalisée"], ["skipped", "Condition non remplie"], ["failed", "Échec"]];
+
+/** Short French summary of a `when` object, or "". */
+function describeWhen(when) {
+  return WHEN_FIELDS.filter(([k]) => when && when[k] != null)
+    .map(([k, label, opts]) => `${label.toLowerCase()} ${opts.find(([v]) => v === String(when[k]))?.[1] ?? when[k]}`)
+    .join(", ");
+}
+
+/** Three textareas (ok / skipped / failed), one reply per line, editing `replies` in place. */
+function repliesEditor(replies, placeholder) {
+  const box = document.createElement("div");
+  box.className = "replies";
+  for (const [key, label] of OUTCOMES) {
+    const l = document.createElement("label");
+    const head = document.createElement("span");
+    head.className = "lbl";
+    head.textContent = label;
+    const play = document.createElement("button");
+    play.type = "button";
+    play.textContent = "▶";
+    play.title = "Écouter la première réponse";
+    head.append(play);
+    l.append(head);
+    const ta = document.createElement("textarea");
+    play.onclick = (ev) => {
+      ev.preventDefault();
+      const line = (ta.value || ta.placeholder).split("\n").map((s) => s.trim()).find(Boolean);
+      if (line) speakText(line);
+    };
+    ta.value = (replies[key] || []).join("\n");
+    ta.placeholder = placeholder[key] || "";
+    ta.onchange = () => {
+      const list = ta.value.split("\n").map((s) => s.trim()).filter(Boolean);
+      if (list.length) replies[key] = list; else delete replies[key];
+      setDirty(true);
+      render();
+    };
+    l.append(ta);
+    box.append(l);
+  }
+  return box;
+}
+
+const normalize = (t) => t.toLowerCase().split(/\s+/).filter(Boolean).join(" ");
+
+function toast(text, err = false) {
+  const el = $("#toast");
+  el.textContent = text;
+  el.className = "show" + (err ? " err" : "");
+  clearTimeout(toast.t);
+  toast.t = setTimeout(() => (el.className = ""), err ? 5000 : 2200);
+}
+
+async function api(method, url, body) {
+  const res = await fetch(url, {
+    method,
+    headers: body ? { "Content-Type": "application/json" } : {},
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || res.statusText);
+  return data;
+}
+
+function setDirty(v) {
+  state.dirty = v;
+  $("#save").disabled = !v;
+  $("#dirty").hidden = !v;
+}
+
+async function load() {
+  try {
+    const s = await api("GET", "/api/state");
+    state.table = fromServer(s.config);
+    renderVoice();
+    state.actions = s.actions;
+    $("#log-path").textContent = s.log_path;
+    state.mode = s.mode;
+    $("#path").textContent = s.config_path;
+    const mode = $("#mode");
+    mode.textContent = { mock: "mock", game: "jeu connecté", offline: "hors ligne (actions.json)" }[s.mode];
+    mode.className = "badge " + s.mode;
+    $("#refresh").disabled = s.mode === "offline";
+    setDirty(false);
+    render();
+  } catch (e) {
+    toast("Chargement impossible : " + e.message, true);
+  }
+}
+
+/** Server table -> editable copy, with ids and objects where the server omits empty ones. */
+function fromServer(t) {
+  return {
+    min_confidence: t.min_confidence,
+    replies: t.replies || {},
+    speech: t.speech || {},
+    command: t.command.map((c) => ({ ...c, when: c.when || {}, replies: c.replies || {}, _id: ++uid })),
+  };
+}
+
+const actionMap = () => new Map(state.actions.map((a) => [a.name, a]));
+
+/** Phrase -> number of uses, to flag duplicates (the server refuses them too). */
+function phraseUses() {
+  const uses = new Map();
+  for (const c of state.table.command) for (const p of c.phrases) uses.set(p, (uses.get(p) || 0) + 1);
+  return uses;
+}
+
+function problems(c, actions, uses) {
+  const out = [];
+  if (!c.action) out.push(["err", "Aucune action choisie."]);
+  else if (state.actions.length && !actions.has(c.action)) out.push(["warn", "Cette action n'est pas dans la liste du jeu."]);
+  if (!c.phrases.length) out.push(["err", "Aucune phrase : la commande ne peut pas être déclenchée."]);
+  const a = actions.get(c.action);
+  if (c.hold_ms != null && a && !a.holdable) out.push(["warn", "Action non maintenable : le jeu refusera hold_ms."]);
+  for (const p of c.phrases) if (uses.get(p) > 1) out.push(["err", `« ${p} » est utilisée par plusieurs commandes.`]);
+  return out;
+}
+
+function render() {
+  $("#conf").value = state.table.min_confidence;
+  $("#default-replies").replaceChildren(...repliesEditor(state.table.replies, {
+    ok: "C'est fait.\nBien reçu.\nExécuté.",
+    skipped: "Inutile, {reason}.\nJe ne fais rien : {reason}.",
+    failed: "Impossible : {reason}.\nÉchec, {reason}.",
+  }).children);
+  const dl = $("#action-names");
+  dl.replaceChildren(...state.actions.map((a) => Object.assign(document.createElement("option"), { value: a.name, label: a.category })));
+
+  const actions = actionMap();
+  const uses = phraseUses();
+  const q = normalize($("#filter").value);
+  const list = $("#list");
+  list.replaceChildren();
+
+  // Group commands by action, so several entries for one action sit together.
+  const groups = new Map();
+  for (const c of state.table.command) {
+    if (q && !c.action.toLowerCase().includes(q) && !c.phrases.some((p) => p.includes(q))) continue;
+    const key = c.action || "";
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(c);
+  }
+  if (!groups.size) {
+    list.innerHTML = `<div class="empty">${state.table.command.length ? "Aucune commande ne correspond au filtre." : "Aucune commande. Ajoutez-en une, ou cliquez sur + à côté d'une action."}</div>`;
+  }
+  for (const [action, cmds] of groups) {
+    const g = document.createElement("div");
+    g.className = "group";
+    const head = document.createElement("div");
+    head.className = "group-head";
+    const a = actions.get(action);
+    head.innerHTML = `<code></code><span class="cat"></span><span class="spacer"></span>`;
+    head.querySelector("code").textContent = action || "(sans action)";
+    head.querySelector(".cat").textContent = a ? a.category + (a.holdable ? " · maintenable" : "") : "";
+    if (action) {
+      const more = document.createElement("button");
+      more.className = "icon";
+      more.title = "Ajouter une autre entrée pour cette action (ex. avec un autre maintien)";
+      more.textContent = "+ entrée";
+      more.onclick = () => addCommand(action);
+      head.append(more);
+    }
+    g.append(head);
+    for (const c of cmds) g.append(renderCommand(c, actions, uses));
+    list.append(g);
+  }
+  renderActions();
+  renderPhraseTest();
+}
+
+function renderCommand(c, actions, uses) {
+  const el = document.createElement("div");
+  el.className = "cmd";
+  el.innerHTML = `
+    <div class="cmd-row">
+      <input class="action" type="text" list="action-names" placeholder="action du jeu">
+      <label>maintien (ms) <input class="hold" type="number" min="1" step="50" placeholder="—"></label>
+      <button class="test" title="Déclencher cette action dans le jeu">Tester</button>
+      <button class="del danger icon" title="Supprimer cette entrée">✕</button>
+    </div>
+    <div class="chips"></div>
+    <div class="msgs"></div>`;
+  const actionIn = el.querySelector(".action");
+  actionIn.value = c.action;
+  actionIn.onchange = () => { c.action = actionIn.value.trim(); setDirty(true); render(); };
+
+  const holdIn = el.querySelector(".hold");
+  holdIn.value = c.hold_ms ?? "";
+  holdIn.onchange = () => {
+    const v = parseInt(holdIn.value, 10);
+    c.hold_ms = Number.isFinite(v) && v > 0 ? v : null;
+    setDirty(true);
+    render();
+  };
+
+  const test = el.querySelector(".test");
+  test.disabled = state.mode === "offline" || !c.action;
+  if (state.mode === "offline") test.title = "Lancez jarvis-admin avec --mock ou --live pour tester";
+  test.onclick = async () => {
+    try {
+      const r = await api("POST", "/api/trigger", { action: c.action, hold_ms: c.hold_ms ?? null });
+      const status = r.status.replace("TRIGGER_GAME_ACTION_STATUS_", "");
+      toast(`${c.action} → ${status}`, status !== "OK");
+    } catch (e) { toast(e.message, true); }
+  };
+
+  el.querySelector(".del").onclick = () => {
+    if (c.phrases.length && !confirm(`Supprimer l'entrée « ${c.phrases.join(", ")} » ?`)) return;
+    state.table.command = state.table.command.filter((x) => x !== c);
+    setDirty(true);
+    render();
+  };
+
+  const chips = el.querySelector(".chips");
+  for (const p of c.phrases) {
+    const chip = document.createElement("span");
+    chip.className = "chip" + (uses.get(p) > 1 ? " dup" : "");
+    chip.textContent = p;
+    const x = document.createElement("button");
+    x.textContent = "×";
+    x.title = "Retirer cette phrase";
+    x.onclick = () => { c.phrases = c.phrases.filter((y) => y !== p); setDirty(true); render(); };
+    chip.append(x);
+    chips.append(chip);
+  }
+  const add = document.createElement("input");
+  add.type = "text";
+  add.placeholder = "nouvelle phrase, Entrée pour ajouter (virgules = plusieurs)";
+  add.dataset.cmd = c._id;
+  add.onkeydown = (ev) => {
+    if (ev.key !== "Enter") return;
+    ev.preventDefault();
+    const fresh = add.value.split(",").map(normalize).filter((p) => p && !c.phrases.includes(p));
+    if (!fresh.length) return;
+    c.phrases.push(...fresh);
+    setDirty(true);
+    render();
+    document.querySelector(`input[data-cmd="${c._id}"]`)?.focus();
+  };
+  chips.append(add);
+
+  const more = document.createElement("details");
+  more.className = "more";
+  more.open = openMore.has(c._id);
+  more.ontoggle = () => (more.open ? openMore.add(c._id) : openMore.delete(c._id));
+  const cond = describeWhen(c.when);
+  const nReplies = OUTCOMES.reduce((n, [k]) => n + (c.replies[k]?.length || 0), 0);
+  more.innerHTML = `<summary><b>Condition et réponses</b> <span></span></summary>`;
+  more.querySelector("summary span").textContent = [
+    cond ? `si ${cond}` : "toujours",
+    nReplies ? `${nReplies} réponse${nReplies > 1 ? "s" : ""}` : "réponses par défaut",
+  ].join(" · ");
+  const when = document.createElement("div");
+  when.className = "when";
+  for (const [key, label, opts] of WHEN_FIELDS) {
+    const l = document.createElement("label");
+    l.textContent = label;
+    const sel = document.createElement("select");
+    for (const [v, text] of opts) sel.append(new Option(text, v));
+    sel.value = c.when[key] == null ? "" : String(c.when[key]);
+    sel.onchange = () => {
+      if (sel.value === "") delete c.when[key];
+      else c.when[key] = sel.value === "true" ? true : sel.value === "false" ? false : sel.value;
+      setDirty(true);
+      render();
+    };
+    l.append(sel);
+    when.append(l);
+  }
+  const hint = document.createElement("div");
+  hint.className = "hint";
+  hint.textContent = "Si la condition n'est pas remplie, rien n'est envoyé au jeu et Jarvis répond « Condition non remplie ». Laissez vide pour utiliser les réponses par défaut.";
+  more.append(when, repliesEditor(c.replies, {}), hint);
+  el.append(more);
+
+  const msgs = el.querySelector(".msgs");
+  for (const [kind, text] of problems(c, actions, uses)) {
+    const m = document.createElement("div");
+    m.className = "msg " + kind;
+    m.textContent = text;
+    msgs.append(m);
+  }
+  return el;
+}
+
+function renderActions() {
+  const count = new Map();
+  for (const c of state.table.command) count.set(c.action, (count.get(c.action) || 0) + c.phrases.length);
+  const q = $("#act-filter").value.trim().toLowerCase();
+  const box = $("#actions");
+  box.replaceChildren();
+  if (!state.actions.length) {
+    box.innerHTML = `<div class="empty">Aucune liste d'actions. Lancez <code>list-actions --json actions.json</code>, ou démarrez avec <code>--mock</code> / <code>--live</code>.</div>`;
+    return;
+  }
+  let cat = null;
+  for (const a of state.actions) {
+    if (q && !a.name.toLowerCase().includes(q) && !a.category.toLowerCase().includes(q)) continue;
+    if (a.category !== cat) {
+      cat = a.category;
+      const h = document.createElement("div");
+      h.className = "cat";
+      h.textContent = cat;
+      box.append(h);
+    }
+    const row = document.createElement("div");
+    row.className = "act";
+    const n = count.get(a.name) || 0;
+    row.innerHTML = `<span class="name"></span><span class="n"></span>`;
+    row.querySelector(".name").textContent = a.name + (a.holdable ? " ⏱" : "");
+    row.querySelector(".name").title = a.name + (a.holdable ? " (maintenable)" : "");
+    row.querySelector(".n").textContent = n ? `${n} phrase${n > 1 ? "s" : ""}` : "";
+    const b = document.createElement("button");
+    b.className = "icon";
+    b.textContent = "+";
+    b.title = "Nouvelle commande pour cette action";
+    b.onclick = () => addCommand(a.name);
+    row.append(b);
+    box.append(row);
+  }
+}
+
+function renderPhraseTest() {
+  const text = normalize($("#phrase").value);
+  const out = $("#phrase-out");
+  if (!text) { out.textContent = ""; return; }
+  const c = state.table.command.find((c) => c.phrases.includes(text));
+  out.innerHTML = c
+    ? `<span class="msg" style="color:var(--ok)">→ <code></code>${c.hold_ms ? ` (maintien ${c.hold_ms} ms)` : ""}</span>`
+    : `<span class="msg warn">Aucune commande : la phrase doit correspondre exactement.</span>`;
+  if (c) out.querySelector("code").textContent = c.action;
+}
+
+// ---- Voice settings ([speech] in commands.toml) and "Écouter".
+const voiceInfo = { piper: [], piper_installed: false, system: [] };
+const SAMPLE = { phrase: "sortir le train", action: "v_toggle_landing_system", reason: "le train est déjà sorti" };
+const ENGINE_LABEL = { auto: "Auto (Piper, sinon système)", piper: "Piper", system: "Voix système" };
+
+async function speakText(text) {
+  const filled = text.replaceAll("{phrase}", SAMPLE.phrase).replaceAll("{action}", SAMPLE.action).replaceAll("{reason}", SAMPLE.reason);
+  try { await api("POST", "/api/speak", { text: filled, speech: state.table.speech }); }
+  catch (e) { toast(e.message, true); }
+}
+
+async function loadVoices() {
+  try { Object.assign(voiceInfo, await api("GET", "/api/voices")); renderVoice(); } catch { /* keep defaults */ }
+}
+
+function voiceSummary() {
+  const s = state.table.speech;
+  if (!s.enabled) return "désactivée";
+  const voice = s.engine === "system" ? (s.system_voice || "voix FR par défaut") : s.piper_voice;
+  return `${ENGINE_LABEL[s.engine]} · ${voice}`;
+}
+
+function renderVoice() {
+  const s = state.table.speech;
+  if (!s || s.engine == null) return;
+  $("#voice-sum").textContent = voiceSummary();
+  const box = $("#voice-box");
+  box.replaceChildren();
+  const changed = () => { setDirty(true); $("#voice-sum").textContent = voiceSummary(); };
+
+  const row = document.createElement("div");
+  row.className = "voice";
+  const check = (key, text) => {
+    const l = document.createElement("label");
+    l.className = "inline";
+    const c = document.createElement("input");
+    c.type = "checkbox";
+    c.checked = !!s[key];
+    c.onchange = () => { s[key] = c.checked; changed(); };
+    l.append(c, text);
+    return l;
+  };
+  const select = (label, key, options) => {
+    const l = document.createElement("label");
+    l.textContent = label;
+    const sel = document.createElement("select");
+    for (const [v, text] of options) sel.append(new Option(text, v));
+    sel.value = s[key] ?? "";
+    sel.onchange = () => { s[key] = sel.value; changed(); };
+    l.append(sel);
+    return l;
+  };
+  const range = (label, key, min, max, fmt) => {
+    const l = document.createElement("label");
+    const title = document.createElement("span");
+    const r = document.createElement("input");
+    Object.assign(r, { type: "range", min, max, step: 0.05, value: s[key] });
+    const show = () => (title.textContent = `${label} : ${fmt(Number(r.value))}`);
+    r.oninput = () => { s[key] = Number(r.value); show(); changed(); };
+    show();
+    l.append(title, r);
+    return l;
+  };
+
+  const piperOpts = voiceInfo.piper.map((v) => [v, v]);
+  if (s.piper_voice && !voiceInfo.piper.includes(s.piper_voice)) piperOpts.unshift([s.piper_voice, `${s.piper_voice} (non installée)`]);
+  const sysOpts = [["", "Première voix française"], ...voiceInfo.system.map((v) => [v, v])];
+  if (s.system_voice && !voiceInfo.system.includes(s.system_voice)) sysOpts.push([s.system_voice, s.system_voice]);
+
+  row.append(
+    check("enabled", "Jarvis parle"),
+    select("Moteur", "engine", Object.entries(ENGINE_LABEL)),
+    select("Voix Piper", "piper_voice", piperOpts),
+    select("Voix système (secours)", "system_voice", sysOpts),
+    range("Volume", "volume", 0, 1, (v) => `${Math.round(v * 100)} %`),
+    range("Vitesse", "speed", 0.5, 2, (v) => `× ${v.toFixed(2)}`),
+  );
+  const when = document.createElement("div");
+  when.className = "voice";
+  when.append(
+    Object.assign(document.createElement("span"), { textContent: "Parler quand :", className: "hint" }),
+    check("say_ok", "action réalisée"),
+    check("say_skipped", "condition non remplie"),
+    check("say_failed", "échec"),
+  );
+  const test = document.createElement("div");
+  test.className = "test";
+  const input = Object.assign(document.createElement("input"), { type: "text", value: "Bien reçu, commandant. Train d'atterrissage déployé." });
+  const btn = Object.assign(document.createElement("button"), { textContent: "▶ Écouter" });
+  btn.onclick = () => input.value.trim() && speakText(input.value);
+  input.onkeydown = (e) => { if (e.key === "Enter") btn.click(); };
+  test.append(input, btn);
+  when.append(test);
+  box.append(row, when);
+  if (!voiceInfo.piper_installed || !voiceInfo.piper.length) {
+    const hint = document.createElement("div");
+    hint.className = "msg warn";
+    hint.style.marginTop = "6px";
+    hint.textContent = "Piper n'est pas installé : lancez scripts\\fetch-deps.ps1. En attendant, Jarvis utilise la voix système.";
+    box.append(hint);
+  } else {
+    const hint = document.createElement("div");
+    hint.className = "hint";
+    hint.textContent = "Le micro est coupé pendant que Jarvis parle. Les réglages s'appliquent à Jarvis après enregistrement et redémarrage ; « Écouter » utilise les réglages en cours d'édition.";
+    box.append(hint);
+  }
+}
+
+function addCommand(action = "") {
+  const c = { action, phrases: [], hold_ms: null, when: {}, replies: {}, _id: ++uid };
+  state.table.command.push(c);
+  $("#filter").value = "";
+  setDirty(true);
+  render();
+  document.querySelector(`input[data-cmd="${c._id}"]`)?.focus();
+}
+
+async function save() {
+  const uses = phraseUses();
+  const actions = actionMap();
+  const blocking = state.table.command.flatMap((c) => problems(c, actions, uses)).filter(([k]) => k === "err");
+  if (blocking.length) { toast(blocking[0][1], true); return; }
+  const body = {
+    min_confidence: Number(state.table.min_confidence),
+    replies: state.table.replies,
+    speech: state.table.speech,
+    command: state.table.command.map(({ action, phrases, hold_ms, when, replies }) => {
+      const c = { action, phrases, when, replies };
+      if (hold_ms) c.hold_ms = hold_ms;
+      return c;
+    }),
+  };
+  try {
+    const saved = await api("PUT", "/api/config", body);
+    openMore.clear();
+    state.table = fromServer(saved);
+    renderVoice();
+    setDirty(false);
+    render();
+    if (jarvis.status?.running) {
+      $("#j-restart").classList.add("pulse");
+      toast("Enregistré. Redémarrez Jarvis pour appliquer.");
+    } else toast("Enregistré.");
+  } catch (e) { toast("Refusé : " + e.message, true); }
+}
+
+$("#save").onclick = save;
+$("#reload").onclick = () => { if (!state.dirty || confirm("Abandonner les modifications ?")) load(); };
+$("#add").onclick = () => addCommand();
+$("#filter").oninput = render;
+$("#act-filter").oninput = renderActions;
+$("#phrase").oninput = renderPhraseTest;
+$("#conf").onchange = () => {
+  const v = parseFloat($("#conf").value);
+  if (v >= 0 && v <= 1) { state.table.min_confidence = v; setDirty(true); } else $("#conf").value = state.table.min_confidence;
+};
+$("#refresh").onclick = async () => {
+  try {
+    state.actions = await api("POST", "/api/actions/refresh");
+    render();
+    toast(`${state.actions.length} actions`);
+  } catch (e) { toast(e.message, true); }
+};
+document.addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key === "s") { e.preventDefault(); if (state.dirty) save(); }
+});
+window.addEventListener("beforeunload", (e) => { if (state.dirty) e.preventDefault(); });
+// ---- Console: polls the log file that jarvis and this page append to.
+const KIND_LABEL = {
+  ok: "OK", failed: "ÉCHEC", skipped: "IGNORÉE", low: "DOUTE", unknown: "?", dry: "À BLANC",
+  state: "ÉTAT", info: "INFO", start: "DÉMARRAGE", test: "TEST",
+};
+const logState = { from: null, paused: false, busy: false };
+
+function logLine(e) {
+  const line = document.createElement("div");
+  line.className = "line";
+  line.dataset.kind = e.kind;
+  const t = new Date(e.ts).toLocaleTimeString("fr-FR");
+  line.innerHTML = `<span class="t"></span><span class="k"></span><span class="body"></span>`;
+  line.querySelector(".t").textContent = t;
+  const k = line.querySelector(".k");
+  k.textContent = KIND_LABEL[e.kind] || e.kind;
+  k.className = "k " + e.kind;
+  const parts = [];
+  if (e.phrase) parts.push(`« ${e.phrase} »`);
+  if (e.action) parts.push(`→ ${e.action}`);
+  if (e.kind === "test" && e.detail) parts.push(e.detail.replace("TRIGGER_GAME_ACTION_STATUS_", ""));
+  if (e.kind === "low" && e.confidence != null) parts.push(`confiance ${e.confidence.toFixed(2)}`);
+  if (e.reason) parts.push(`(${e.reason})`);
+  if (!e.phrase && !e.action && e.detail) parts.push(e.detail);
+  const body = line.querySelector(".body");
+  body.textContent = parts.join(" ");
+  if (e.reply) {
+    const say = document.createElement("span");
+    say.className = "say";
+    say.textContent = `Jarvis : « ${e.reply} »`;
+    body.append(say);
+  }
+  return line;
+}
+
+function applyLogFilters() {
+  const hideState = !$("#log-state").checked;
+  const hideNoise = !$("#log-noise").checked;
+  for (const l of $("#log").children) {
+    const k = l.dataset.kind;
+    l.hidden = (hideState && k === "state") || (hideNoise && (k === "unknown" || k === "low"));
+  }
+}
+
+async function pollLog() {
+  if (logState.paused || logState.busy) return;
+  logState.busy = true;
+  try {
+    const r = await api("GET", "/api/log" + (logState.from == null ? "" : `?from=${logState.from}`));
+    if (logState.from != null && r.next < logState.from) $("#log").replaceChildren(); // log restarted
+    logState.from = r.next;
+    if (r.events.length) {
+      const box = $("#log");
+      const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 30;
+      for (const e of r.events) {
+        box.append(logLine(e));
+        if (e.kind === "state") {
+          const f = $("#flight");
+          f.hidden = false;
+          f.textContent = e.detail;
+        }
+      }
+      while (box.children.length > 1500) box.firstChild.remove();
+      applyLogFilters();
+      if (atBottom) box.scrollTop = box.scrollHeight;
+    }
+  } catch { /* server stopped: retry on the next tick */ }
+  logState.busy = false;
+}
+
+$("#log-state").onchange = applyLogFilters;
+$("#log-noise").onchange = applyLogFilters;
+$("#log-clear").onclick = () => $("#log").replaceChildren();
+$("#log-pause").onclick = () => {
+  logState.paused = !logState.paused;
+  $("#log-pause").textContent = logState.paused ? "Reprendre" : "Pause";
+};
+// ---- Jarvis process, started by jarvis-admin.
+const MODE_LABEL = { mock: "mock", live: "jeu", dry_run: "jeu à blanc" };
+const INPUT_LABEL = { microphone: "micro", text: "texte" };
+const jarvis = { status: null, busy: false };
+
+function renderJarvis() {
+  const s = jarvis.status;
+  if (!s) return;
+  const bar = $("#jbar");
+  bar.classList.toggle("on", s.running);
+  bar.classList.toggle("starting", jarvis.busy && !s.running);
+  if (s.running && s.launch) {
+    $("#j-mode").value = s.launch.mode;
+    $("#j-input").value = s.launch.input;
+  }
+  $("#j-mode").disabled = $("#j-input").disabled = s.running || jarvis.busy;
+  const start = $("#j-start");
+  start.disabled = s.running || jarvis.busy;
+  start.textContent = s.running ? "● Actif" : jarvis.busy ? "Démarrage…" : "Démarrer";
+  $("#j-stop").disabled = !s.running || jarvis.busy;
+  $("#j-restart").disabled = !s.running || jarvis.busy;
+  if (!s.running) $("#j-restart").classList.remove("pulse");
+  $("#j-pass").hidden = s.running || $("#j-mode").value === "mock" || s.passphrase_in_env;
+  const say = $("#j-say");
+  say.hidden = !(s.running && s.launch?.input === "text");
+  $("#j-info").textContent = s.running
+    ? `${MODE_LABEL[s.launch.mode]}, ${INPUT_LABEL[s.launch.input]} · pid ${s.pid} · depuis ${new Date(s.started).toLocaleTimeString("fr-FR")}`
+    : "arrêté";
+}
+
+async function pollJarvis() {
+  try {
+    jarvis.status = await api("GET", "/api/jarvis");
+    renderJarvis();
+  } catch { /* admin stopped */ }
+}
+
+async function jarvisAction(fn) {
+  jarvis.busy = true;
+  renderJarvis();
+  try { jarvis.status = await fn(); }
+  catch (e) { toast(e.message, true); await pollJarvis(); }
+  jarvis.busy = false;
+  renderJarvis();
+}
+
+function startBody() {
+  const body = { mode: $("#j-mode").value, input: $("#j-input").value };
+  const pass = $("#j-pass").value;
+  if (!$("#j-pass").hidden && pass) body.passphrase = pass;
+  return body;
+}
+
+$("#j-start").onclick = () => jarvisAction(async () => {
+  const s = await api("POST", "/api/jarvis/start", startBody());
+  $("#j-pass").value = "";
+  if (s.launch?.input === "text") setTimeout(() => $("#j-say").focus(), 50);
+  return s;
+});
+$("#j-stop").onclick = () => jarvisAction(() => api("POST", "/api/jarvis/stop"));
+$("#j-restart").onclick = () => jarvisAction(async () => {
+  const s = await api("POST", "/api/jarvis/restart");
+  $("#j-restart").classList.remove("pulse");
+  return s;
+});
+$("#j-mode").onchange = renderJarvis;
+$("#j-say").onkeydown = async (ev) => {
+  if (ev.key !== "Enter" || !ev.target.value.trim()) return;
+  const text = ev.target.value;
+  ev.target.value = "";
+  try { await api("POST", "/api/jarvis/say", { text }); }
+  catch (e) { toast(e.message, true); }
+};
+
+loadVoices();
+setInterval(() => { pollLog(); pollJarvis(); }, 1000);
+pollLog();
+pollJarvis();
+load();
+</script>
+</body>
+</html>

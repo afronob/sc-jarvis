@@ -3,7 +3,8 @@
 //! The audio callback converts samples to mono i16 and sends them to a recognition
 //! thread. Each finalised utterance goes out as an [`Utterance`].
 
-use std::sync::mpsc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{mpsc, Arc};
 
 use anyhow::{anyhow, Context, Result};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
@@ -24,7 +25,13 @@ pub struct Listener {
 }
 
 /// Opens the default microphone and starts recognising `grammar` phrases.
-pub fn listen(model_path: &str, grammar: Vec<String>, out: UnboundedSender<Utterance>) -> Result<Listener> {
+/// While `mute` is set (Jarvis speaking), audio is dropped and the recogniser restarts after.
+pub fn listen(
+    model_path: &str,
+    grammar: Vec<String>,
+    out: UnboundedSender<Utterance>,
+    mute: Arc<AtomicBool>,
+) -> Result<Listener> {
     let model = load_model(model_path)?;
 
     let device = cpal::default_host()
@@ -42,7 +49,17 @@ pub fn listen(model_path: &str, grammar: Vec<String>, out: UnboundedSender<Utter
     let (tx, rx) = mpsc::channel::<Vec<i16>>();
     std::thread::Builder::new().name("vosk".into()).spawn(move || {
         let _model = model; // the recognizer borrows the model's data
+        let mut was_muted = false;
         for chunk in rx {
+            if mute.load(Ordering::SeqCst) {
+                was_muted = true;
+                continue;
+            }
+            if was_muted {
+                // Forget the half-heard audio from before Jarvis spoke.
+                recognizer.reset();
+                was_muted = false;
+            }
             match recognizer.accept_waveform(&chunk) {
                 Ok(DecodingState::Finalized) => {
                     if let Some(u) = to_utterance(recognizer.result()) {

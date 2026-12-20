@@ -1,0 +1,176 @@
+//! The game connection: triggers actions and publishes the flight state.
+//!
+//! - Live: the SDK's stream task. It reconnects on its own when the game restarts,
+//!   and each frame updates the [`FlightState`].
+//! - Mock: the SDK mock for the action list and triggers. The mock sends no flight
+//!   state, so the landing gear is simulated here: `v_toggle_landing_system` moves it.
+
+use std::time::Duration;
+
+use anyhow::Result;
+use sc_telemetry_client::stream::{self, ConnectionStatus, Dial, GameTask, Receivers};
+use sc_telemetry_client::{Link, Passphrase};
+use sc_telemetry_proto::v1::TriggerableAction;
+use tokio::sync::watch;
+
+use crate::state::{Deploy, FlightState};
+use crate::Session;
+
+/// Time the simulated gear takes to move.
+const MOCK_GEAR_TIME: Duration = Duration::from_millis(1500);
+const GEAR_TOGGLE: &str = "v_toggle_landing_system";
+
+pub struct Game {
+    inner: Inner,
+    state_tx: watch::Sender<FlightState>,
+}
+
+enum Inner {
+    Mock(Session),
+    Live { rx: Receivers, task: GameTask },
+}
+
+impl Drop for Game {
+    fn drop(&mut self) {
+        if let Inner::Live { task, .. } = &self.inner {
+            task.abort();
+        }
+    }
+}
+
+impl Game {
+    /// The in-process mock, with a landed ship, gear retracted.
+    pub async fn mock() -> Result<Self> {
+        let session = crate::open_session(true).await?;
+        let state = FlightState {
+            vehicle: Some("Vaisseau simulé".into()),
+            landed: Some(true),
+            lights: Some(false),
+            gear: Some(Deploy::Retracted),
+            ..FlightState::default()
+        };
+        let (state_tx, _) = watch::channel(state);
+        Ok(Self { inner: Inner::Mock(session), state_tx })
+    }
+
+    /// The real game at [`crate::GAME_ADDR`]. Returns at once; the task keeps dialling.
+    pub fn live(passphrase: Passphrase) -> Self {
+        let (senders, rx) = stream::channels();
+        let task = stream::spawn(
+            Dial { addr: crate::GAME_ADDR.to_owned(), passphrase: Some(passphrase), after_rejection: false, fast_until: None },
+            senders,
+        );
+        let (state_tx, _) = watch::channel(FlightState::default());
+        let tx = state_tx.clone();
+        let mut frames = rx.frames.clone();
+        tokio::spawn(async move {
+            loop {
+                let state = FlightState::from_frame(frames.borrow_and_update().as_ref());
+                tx.send_if_modified(|s| if *s != state { *s = state; true } else { false });
+                if frames.changed().await.is_err() {
+                    break;
+                }
+            }
+        });
+        Self { inner: Inner::Live { rx, task }, state_tx }
+    }
+
+    pub fn is_mock(&self) -> bool {
+        matches!(self.inner, Inner::Mock(_))
+    }
+
+    /// Waits until connected (`true`) or `timeout` passes (`false`, the task keeps trying).
+    /// Fails if the game refuses the passphrase.
+    pub async fn wait_connected(&self, timeout: Duration) -> Result<bool> {
+        let Inner::Live { rx, .. } = &self.inner else { return Ok(true) };
+        let mut status = rx.status.clone();
+        let wait = async {
+            status
+                .wait_for(|s| matches!(s, ConnectionStatus::Connected | ConnectionStatus::Unauthenticated))
+                .await
+                .map(|s| s.clone())
+        };
+        match tokio::time::timeout(timeout, wait).await {
+            Ok(Ok(ConnectionStatus::Unauthenticated)) => anyhow::bail!("the game refused the passphrase"),
+            Ok(_) => Ok(true),
+            Err(_) => Ok(false),
+        }
+    }
+
+    /// Connection status in a few words.
+    pub fn status(&self) -> String {
+        match &self.inner {
+            Inner::Mock(_) => "mock".into(),
+            Inner::Live { rx, .. } => match &*rx.status.borrow() {
+                ConnectionStatus::Connected => "connected".into(),
+                ConnectionStatus::Connecting => "connecting".into(),
+                ConnectionStatus::Unauthenticated => "passphrase refused".into(),
+                ConnectionStatus::Disconnected { last_error: Some(e) } => format!("disconnected: {e}"),
+                _ => "disconnected".into(),
+            },
+        }
+    }
+
+    fn link(&self) -> Option<Link> {
+        match &self.inner {
+            Inner::Mock(session) => Some(session.link.clone()),
+            Inner::Live { rx, .. } => rx.channel.borrow().clone(),
+        }
+    }
+
+    /// The game's allowlist. Empty while not connected.
+    pub async fn actions(&self) -> Result<Vec<TriggerableAction>> {
+        match &self.inner {
+            Inner::Mock(session) => Ok(sc_telemetry_client::list_triggerable_actions(&session.link).await?),
+            Inner::Live { rx, .. } => {
+                let cached = rx.actions.borrow().clone();
+                match (cached, self.link()) {
+                    (Some(list), _) => Ok(list.to_vec()),
+                    (None, Some(link)) => Ok(sc_telemetry_client::list_triggerable_actions(&link).await?),
+                    (None, None) => Ok(Vec::new()),
+                }
+            }
+        }
+    }
+
+    /// Follows the flight state.
+    pub fn state(&self) -> watch::Receiver<FlightState> {
+        self.state_tx.subscribe()
+    }
+
+    pub fn current_state(&self) -> FlightState {
+        self.state_tx.borrow().clone()
+    }
+
+    /// Triggers `action`. `Ok` carries the game's status name (OK or a refusal);
+    /// `Err` is a French reason when nothing reached the game.
+    pub async fn trigger(&self, action: &str, hold_ms: Option<u32>) -> Result<String, String> {
+        let Some(link) = self.link() else {
+            return Err(format!("le jeu n'est pas connecté ({})", self.status()));
+        };
+        let status = sc_telemetry_client::trigger_game_action(&link, action, hold_ms)
+            .await
+            .map_err(|e| format!("erreur de connexion au jeu : {e}"))?;
+        let name = status.as_str_name().to_owned();
+        if self.is_mock() && action == GEAR_TOGGLE && name.ends_with("_OK") {
+            self.simulate_gear();
+        }
+        Ok(name)
+    }
+
+    /// Mock only: starts the gear moving, then settles it after [`MOCK_GEAR_TIME`].
+    /// A toggle while it moves reverses it, as in the game.
+    fn simulate_gear(&self) {
+        let (moving, end) = match self.state_tx.borrow().gear {
+            Some(Deploy::Retracted | Deploy::Retracting) => (Deploy::Deploying, Deploy::Deployed),
+            _ => (Deploy::Retracting, Deploy::Retracted),
+        };
+        self.state_tx.send_modify(|s| s.gear = Some(moving));
+        let tx = self.state_tx.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(MOCK_GEAR_TIME).await;
+            // Only settle if no later toggle changed the direction.
+            tx.send_if_modified(|s| if s.gear == Some(moving) { s.gear = Some(end); true } else { false });
+        });
+    }
+}

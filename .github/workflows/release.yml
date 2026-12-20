@@ -27,7 +27,8 @@ jobs:
         shell: pwsh
         env:
           KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-        run: if (-not $env:KEY) { throw "secret TAURI_SIGNING_PRIVATE_KEY missing: the updater needs signed installers" }
+        run: |
+          if (-not $env:KEY) { throw "secret TAURI_SIGNING_PRIVATE_KEY missing: the updater needs signed installers" }
       - uses: dtolnay/rust-toolchain@stable
       - uses: arduino/setup-protoc@v3
         with:

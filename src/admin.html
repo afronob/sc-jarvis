@@ -55,6 +55,9 @@
   .cmd-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .cmd-row label { color: var(--muted); font-size: 12px; }
   .cmd-row .action { flex: 1; min-width: 220px; font-family: ui-monospace, monospace; }
+  .action-pick { display: flex; gap: 6px; flex-wrap: wrap; }
+  .action-pick select, .action-pick input { flex: 1; min-width: 180px; font-family: ui-monospace, monospace; }
+  .wf-insp .action-pick { flex-direction: column; }
   .cmd-row .hold { width: 90px; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; align-items: center; }
   .chip { display: inline-flex; align-items: center; gap: 4px; background: var(--chip); border-radius: 999px; padding: 2px 4px 2px 10px; }
@@ -126,6 +129,57 @@
   .voice .test input { flex: 1; }
   .replies label .lbl { display: flex; align-items: center; gap: 4px; }
   .replies label .lbl button { padding: 0 6px; font-size: 11px; }
+  .tabs { display: flex; gap: 4px; margin: -4px 0 12px; border-bottom: 1px solid var(--line); }
+  .tabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; padding: 6px 12px; color: var(--muted); }
+  .tabs button[aria-selected=true] { color: var(--ink); border-bottom-color: var(--accent); font-weight: 600; }
+  .wf-list { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  .wf-item { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 6px 10px; min-width: 160px; max-width: 280px; }
+  .wf-item b { font-weight: 600; }
+  .wf-item[aria-current=true] { border-color: var(--accent); background: var(--chip); }
+  .wf-item .sub { font-size: 11px; color: var(--muted); max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .wf-item .sub.err { color: var(--err); } .wf-item .sub.warn { color: var(--warn); }
+  .wf-item.new { justify-content: center; align-items: center; border-style: dashed; color: var(--muted); }
+  .flows-hint { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 12px; font-size: 12px; color: var(--muted); }
+  .flows-hint button { font-size: 12px; padding: 2px 8px; }
+  .wf-add { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin: 8px 0; }
+  .wf-body { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 12px; }
+  @media (max-width: 1150px) { .wf-body { grid-template-columns: 1fr; } }
+  .wf-canvas {
+    height: 560px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; background-color: var(--bg);
+    background-image: radial-gradient(var(--line) 1px, transparent 1px); background-size: 20px 20px; background-attachment: local;
+  }
+  .wf-world { position: relative; }
+  .wf-world svg { position: absolute; left: 0; top: 0; pointer-events: none; }
+  .wf-edge { fill: none; stroke: var(--muted); stroke-width: 2; opacity: .6; }
+  .wf-edge.hot { stroke: var(--accent); opacity: 1; stroke-width: 2.5; }
+  .wf-node {
+    position: absolute; width: 180px; background: var(--panel); border: 1.5px solid var(--line); border-radius: 8px;
+    box-shadow: 0 1px 3px #0002; user-select: none; font-size: 12px; touch-action: none;
+  }
+  .wf-node.sel { border-color: var(--accent); box-shadow: 0 0 0 3px #3b82f640; }
+  .wf-node.bad { border-color: var(--err); }
+  .wf-node:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .wf-head {
+    height: 25px; display: flex; align-items: center; gap: 6px; padding: 0 8px; cursor: grab; border-bottom: 1px solid var(--line);
+    font-size: 10px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase;
+  }
+  .wf-head .id { margin-left: auto; font: 10px ui-monospace, monospace; color: var(--muted); max-width: 80px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .wf-sum { height: 26px; line-height: 26px; padding: 0 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .wf-port { height: 20px; display: flex; align-items: center; justify-content: flex-end; padding: 0 14px 0 8px; color: var(--muted); font-size: 11px; position: relative; }
+  .wf-port > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .wf-case { border: 1px solid var(--line); border-radius: 6px; padding: 2px 8px; margin: 0 0 8px; }
+  .wf-case legend { font-size: 11px; color: var(--muted); display: flex; align-items: center; gap: 4px; }
+  .wf-case legend button { padding: 0 6px; font-size: 11px; }
+  .wf-dot { position: absolute; width: 12px; height: 12px; border-radius: 50%; background: var(--panel); border: 2px solid var(--muted); right: -7px; top: 4px; cursor: crosshair; }
+  .wf-dot.in { left: -7px; right: auto; top: 7px; cursor: default; }
+  .wf-dot.on { border-color: var(--accent); background: var(--accent); }
+  .wf-start { position: absolute; top: -19px; left: 2px; font-size: 10px; font-weight: 700; color: var(--accent); }
+  .wf-insp h2 { font-size: 14px; margin: 0 0 10px; }
+  .wf-insp h3 { font-size: 12px; margin: 14px 0 6px; color: var(--muted); font-weight: 600; }
+  .wf-insp > label { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--muted); margin-bottom: 8px; }
+  .wf-insp > label > input, .wf-insp > label > select, .wf-insp > label > textarea { width: 100%; }
+  .wf-insp .when { margin-top: 0; }
+  .t-if, .t-switch, .t-wait, .t-wait_state { color: var(--warn); } .t-action { color: var(--accent); } .t-say, .t-reply { color: var(--ok); }
   #toast {
     position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); padding: 8px 14px; border-radius: 8px;
     background: var(--ink); color: var(--bg); opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 80vw;
@@ -168,6 +222,11 @@
 <main>
   <div>
     <div class="panel">
+      <div class="tabs" role="tablist">
+        <button role="tab" id="tab-btn-commands" aria-selected="true">Commandes</button>
+        <button role="tab" id="tab-btn-flows" aria-selected="false">Workflows</button>
+      </div>
+      <div id="tab-commands">
       <div class="toolbar">
         <input id="filter" type="search" placeholder="Filtrer par phrase ou action…">
         <label>Confiance min.
@@ -184,7 +243,27 @@
         <div class="replies" id="default-replies" style="margin-top:8px"></div>
         <div class="hint">Une réponse par ligne, tirée au hasard. Variables : {phrase}, {action}, {reason}.</div>
       </details>
+      <div id="flows-hint" class="flows-hint" hidden></div>
       <div id="list"></div>
+      </div>
+      <div id="tab-flows" hidden>
+        <div id="wf-empty" class="empty">Aucun workflow : plusieurs étapes pour une phrase (conditions, actions, attentes, paroles).<br><br><button id="wf-new-empty">+ Workflow</button></div>
+        <div id="wf-main">
+          <div class="wf-list" id="wf-list" role="list" aria-label="Workflows"></div>
+          <div class="toolbar">
+            <input id="wf-name" type="text" placeholder="nom du workflow" aria-label="Nom du workflow" style="flex:1;min-width:160px">
+            <button id="wf-del" class="danger">Supprimer</button>
+          </div>
+          <div class="chips" id="wf-phrases" style="margin:0"></div>
+          <div class="wf-add" id="wf-add"><span class="hint" style="margin:0">Ajouter :</span></div>
+          <div class="wf-body">
+            <div class="wf-canvas" id="wf-canvas"><div class="wf-world" id="wf-world"><svg id="wf-svg" aria-hidden="true"></svg><div id="wf-nodes"></div></div></div>
+            <div class="wf-insp" id="wf-insp"></div>
+          </div>
+          <div class="msgs" id="wf-msgs"></div>
+          <div class="hint">Glisser l'en-tête d'un nœud pour le déplacer (ou flèches du clavier). Tirer depuis un point de sortie vers un nœud pour les relier, vers le vide pour couper le lien. Les liens se règlent aussi à droite.</div>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -227,7 +306,7 @@
 <script>
 "use strict";
 const $ = (s) => document.querySelector(s);
-const state = { table: { min_confidence: 0.6, replies: {}, command: [] }, actions: [], mode: "offline", dirty: false };
+const state = { table: { min_confidence: 0.6, replies: {}, command: [], flow: [] }, actions: [], mode: "offline", dirty: false };
 let uid = 0;
 /** Commands whose "condition et réponses" block is open, kept across re-renders. */
 const openMore = new Set();
@@ -339,8 +418,7 @@ function fromServer(t) {
     replies: t.replies || {},
     speech: t.speech || {},
     command: t.command.map((c) => ({ ...c, when: c.when || {}, replies: c.replies || {}, _id: ++uid })),
-    // Workflows are not edited here yet: kept as they are, so a save doesn't drop them.
-    flow: t.flow || [],
+    flow: (t.flow || []).map(flowFromServer),
   };
 }
 
@@ -350,6 +428,7 @@ const actionMap = () => new Map(state.actions.map((a) => [a.name, a]));
 function phraseUses() {
   const uses = new Map();
   for (const c of state.table.command) for (const p of c.phrases) uses.set(p, (uses.get(p) || 0) + 1);
+  for (const f of state.table.flow) for (const p of f.phrases) uses.set(p, (uses.get(p) || 0) + 1);
   return uses;
 }
 
@@ -414,6 +493,43 @@ function render() {
   }
   renderActions();
   renderPhraseTest();
+  renderTabs();
+}
+
+/**
+ * Game action picker. With the game's list: a menu grouped by category, plus "Autre…" to type
+ * any id (with suggestions as you type). Without a list (offline): a plain text field.
+ */
+function actionPicker(value, onChange, className = "") {
+  const typed = (props) => {
+    const i = Object.assign(document.createElement("input"), { type: "text", placeholder: "action du jeu", ...props });
+    i.setAttribute("list", "action-names");
+    i.onchange = () => onChange(i.value.trim());
+    return i;
+  };
+  if (!state.actions.length) return Object.assign(typed({ value }), { className });
+  const wrap = document.createElement("span");
+  wrap.className = ("action-pick " + className).trim();
+  const sel = document.createElement("select");
+  sel.setAttribute("aria-label", "Action du jeu");
+  sel.append(new Option("— choisir une action —", ""));
+  const groups = new Map();
+  for (const a of state.actions) {
+    if (!groups.has(a.category)) groups.set(a.category, Object.assign(document.createElement("optgroup"), { label: a.category || "autres" }));
+    groups.get(a.category).append(new Option(a.name + (a.holdable ? " ⏱" : ""), a.name));
+  }
+  sel.append(...groups.values(), new Option("Autre…", "__other"));
+  const known = state.actions.some((a) => a.name === value);
+  const other = typed({ value: known ? "" : value, placeholder: "rechercher ou saisir un identifiant" });
+  other.hidden = !value || known;
+  sel.value = !value ? "" : known ? value : "__other";
+  sel.onchange = () => {
+    if (sel.value === "__other") { other.hidden = false; other.focus(); return; }
+    other.hidden = true;
+    onChange(sel.value);
+  };
+  wrap.append(sel, other);
+  return wrap;
 }
 
 function renderCommand(c, actions, uses) {
@@ -421,16 +537,15 @@ function renderCommand(c, actions, uses) {
   el.className = "cmd";
   el.innerHTML = `
     <div class="cmd-row">
-      <input class="action" type="text" list="action-names" placeholder="action du jeu">
+      <span class="action"></span>
       <label>maintien (ms) <input class="hold" type="number" min="1" step="50" placeholder="—"></label>
       <button class="test" title="Déclencher cette action dans le jeu">Tester</button>
+      <button class="to-flow" title="Convertir en workflow, pour ajouter des étapes">→ Workflow</button>
       <button class="del danger icon" title="Supprimer cette entrée">✕</button>
     </div>
     <div class="chips"></div>
     <div class="msgs"></div>`;
-  const actionIn = el.querySelector(".action");
-  actionIn.value = c.action;
-  actionIn.onchange = () => { c.action = actionIn.value.trim(); setDirty(true); render(); };
+  el.querySelector(".action").replaceWith(actionPicker(c.action, (v) => { c.action = v; setDirty(true); render(); }, "action"));
 
   const holdIn = el.querySelector(".hold");
   holdIn.value = c.hold_ms ?? "";
@@ -450,6 +565,12 @@ function renderCommand(c, actions, uses) {
       const status = r.status.replace("TRIGGER_GAME_ACTION_STATUS_", "");
       toast(`${c.action} → ${status}`, status !== "OK");
     } catch (e) { toast(e.message, true); }
+  };
+
+  el.querySelector(".to-flow").onclick = () => {
+    state.table.command = state.table.command.filter((x) => x !== c);
+    addFlow(commandToFlow(c));
+    toast("Commande convertie en workflow. Enregistrez pour appliquer.");
   };
 
   el.querySelector(".del").onclick = () => {
@@ -573,6 +694,12 @@ function renderPhraseTest() {
   const out = $("#phrase-out");
   if (!text) { out.textContent = ""; return; }
   const c = state.table.command.find((c) => c.phrases.includes(text));
+  const f = !c && state.table.flow.find((f) => f.phrases.includes(text));
+  if (f) {
+    out.innerHTML = `<span class="msg" style="color:var(--ok)">→ workflow <b></b></span>`;
+    out.querySelector("b").textContent = f.name || f.phrases[0];
+    return;
+  }
   out.innerHTML = c
     ? `<span class="msg" style="color:var(--ok)">→ <code></code>${c.hold_ms ? ` (maintien ${c.hold_ms} ms)` : ""}</span>`
     : `<span class="msg warn">Aucune commande : la phrase doit correspondre exactement.</span>`;
@@ -580,7 +707,7 @@ function renderPhraseTest() {
 }
 
 // ---- Voice settings ([speech] in commands.toml) and "Écouter".
-const voiceInfo = { piper: [], piper_installed: false, system: [] };
+const voiceInfo = { piper: [], piper_speakers: {}, piper_installed: false, system: [] };
 const SAMPLE = { phrase: "sortir le train", action: "v_toggle_landing_system", reason: "le train est déjà sorti" };
 const ENGINE_LABEL = { auto: "Auto (Piper, sinon système)", piper: "Piper", system: "Voix système" };
 
@@ -597,7 +724,7 @@ async function loadVoices() {
 function voiceSummary() {
   const s = state.table.speech;
   if (!s.enabled) return "désactivée";
-  const voice = s.engine === "system" ? (s.system_voice || "voix FR par défaut") : s.piper_voice;
+  const voice = s.engine === "system" ? (s.system_voice || "voix FR par défaut") : s.piper_voice + (s.piper_speaker ? ` (${s.piper_speaker})` : "");
   return `${ENGINE_LABEL[s.engine]} · ${voice}`;
 }
 
@@ -627,7 +754,7 @@ function renderVoice() {
     const sel = document.createElement("select");
     for (const [v, text] of options) sel.append(new Option(text, v));
     sel.value = s[key] ?? "";
-    sel.onchange = () => { s[key] = sel.value; changed(); };
+    sel.onchange = () => { s[key] = sel.value; changed(); if (key === "piper_voice") renderVoice(); };
     l.append(sel);
     return l;
   };
@@ -645,6 +772,11 @@ function renderVoice() {
 
   const piperOpts = voiceInfo.piper.map((v) => [v, v]);
   if (s.piper_voice && !voiceInfo.piper.includes(s.piper_voice)) piperOpts.unshift([s.piper_voice, `${s.piper_voice} (non installée)`]);
+  // Multi-speaker voice: pick who speaks. Switching to a voice without that speaker resets it.
+  const speakers = voiceInfo.piper_speakers[s.piper_voice] || [];
+  if (s.piper_speaker && speakers.length && !speakers.includes(s.piper_speaker)) s.piper_speaker = "";
+  const speakerOpts = [["", speakers.length ? `${speakers[0]} (par défaut)` : "par défaut"], ...speakers.slice(1).map((v) => [v, v])];
+  if (s.piper_speaker && !speakers.includes(s.piper_speaker)) speakerOpts.push([s.piper_speaker, `${s.piper_speaker} (introuvable)`]);
   const sysOpts = [["", "Première voix française"], ...voiceInfo.system.map((v) => [v, v])];
   if (s.system_voice && !voiceInfo.system.includes(s.system_voice)) sysOpts.push([s.system_voice, s.system_voice]);
 
@@ -652,6 +784,7 @@ function renderVoice() {
     check("enabled", "Jarvis parle"),
     select("Moteur", "engine", Object.entries(ENGINE_LABEL)),
     select("Voix Piper", "piper_voice", piperOpts),
+    ...(speakers.length > 1 || s.piper_speaker ? [select("Locuteur", "piper_speaker", speakerOpts)] : []),
     select("Voix système (secours)", "system_voice", sysOpts),
     range("Volume", "volume", 0, 1, (v) => `${Math.round(v * 100)} %`),
     range("Vitesse", "speed", 0.5, 2, (v) => `× ${v.toFixed(2)}`),
@@ -696,10 +829,678 @@ function addCommand(action = "") {
   document.querySelector(`input[data-cmd="${c._id}"]`)?.focus();
 }
 
+// ---- Workflows ([[flow]] in commands.toml): node editor.
+const NODE_W = 180;
+const NODE_TYPES = {
+  if: { label: "Si / Sinon", ports: [["then", "si oui"], ["else", "sinon"]] },
+  switch: { label: "Selon", ports: [] },
+  action: { label: "Action jeu", ports: [["ok", "ok"], ["failed", "échec"]] },
+  wait: { label: "Attendre", ports: [["next", "suite"]] },
+  wait_state: { label: "Attendre un état", ports: [["ok", "atteint"], ["timeout", "délai dépassé"]] },
+  say: { label: "Parler", ports: [["next", "suite"]] },
+  reply: { label: "Réponse", ports: [["next", "suite"]] },
+};
+const ID_BASE = { switch: "selon", if: "si", action: "action", wait: "pause", wait_state: "attente", say: "parler", reply: "reponse" };
+const wf = { tab: sessionStorage.getItem("jarvis-tab") || "commands", cur: 0, sel: null, drag: null };
+
+function newNode(type) {
+  switch (type) {
+    case "if": return { type, when: {} };
+    case "switch": return { type, cases: [{ when: {} }] };
+    case "action": return { type, action: "" };
+    case "wait": return { type, ms: 500 };
+    case "wait_state": return { type, when: {}, timeout_ms: 5000 };
+    case "say": return { type, text: [] };
+    default: return { type: "reply", outcome: "ok", text: [] };
+  }
+}
+/** Output ports of a node, [key, label]: a switch has one per condition (key = its index), then "sinon". */
+function nodePorts(n) {
+  if (n.type !== "switch") return NODE_TYPES[n.type].ports;
+  return [...n.cases.map((c, i) => [i, describeWhen(c.when) || `condition ${i + 1}`]), ["else", "sinon"]];
+}
+const getPort = (n, k) => (typeof k === "number" ? n.cases[k]?.next : n[k]);
+function setPort(n, k, target) {
+  const [obj, key] = typeof k === "number" ? [n.cases[k], "next"] : [n, k];
+  if (target) obj[key] = target; else delete obj[key];
+}
+const nodeHeight = (n) => 52 + nodePorts(n).length * 20 + 8;
+const curFlow = () => state.table.flow[wf.cur];
+const flowLabel = (f, i) => f.name || f.phrases[0] || `Workflow ${i + 1}`;
+
+function freeId(flow, base) {
+  let i = 1;
+  while (flow.nodes[`${base}${i}`]) i++;
+  return `${base}${i}`;
+}
+
+/** Server flow -> editable copy, with the objects the server omits when empty. */
+function flowFromServer(f) {
+  const nodes = f.nodes || {};
+  for (const n of Object.values(nodes)) {
+    if ((n.type === "if" || n.type === "wait_state") && !n.when) n.when = {};
+    if ((n.type === "say" || n.type === "reply") && !n.text) n.text = [];
+    if (n.type === "switch") n.cases = (n.cases || []).map((c) => ({ ...c, when: c.when || {} }));
+  }
+  return { name: f.name || "", phrases: f.phrases || [], start: f.start, nodes, layout: f.layout || {} };
+}
+
+/** Editable flow -> what the server expects: no empty fields. */
+function flowToServer(f) {
+  const nodes = {};
+  for (const [id, n] of Object.entries(f.nodes)) {
+    const c = { ...n };
+    for (const k of Object.keys(c)) if (c[k] == null || c[k] === "") delete c[k];
+    if (c.type === "reply" && !c.text?.length) delete c.text;
+    if (c.type === "switch") c.cases = c.cases.map((k) => (k.next ? { when: k.when, next: k.next } : { when: k.when }));
+    nodes[id] = c;
+  }
+  const out = { phrases: f.phrases, start: f.start, nodes, layout: f.layout };
+  if (f.name) out.name = f.name;
+  return out;
+}
+
+/** A command as a workflow, as jarvis runs it: [si] → action → réponse. */
+function commandToFlow(c) {
+  const reply = (outcome, list) => ({ type: "reply", outcome, text: [...(list || [])] });
+  const nodes = {
+    action: { type: "action", action: c.action, ok: "ok", failed: "echec" },
+    ok: reply("ok", c.replies.ok),
+    echec: reply("failed", c.replies.failed),
+  };
+  if (c.hold_ms) nodes.action.hold_ms = c.hold_ms;
+  let start = "action";
+  if (Object.keys(c.when).length) {
+    nodes.condition = { type: "if", when: { ...c.when }, then: "action", else: "ignoree" };
+    nodes.ignoree = reply("skipped", c.replies.skipped);
+    start = "condition";
+  }
+  return { name: c.phrases[0] || c.action, phrases: [...c.phrases], start, nodes, layout: {} };
+}
+
+/** Node ids in order of distance from the start node. */
+function reachable(flow) {
+  const depth = new Map();
+  if (!flow.nodes[flow.start]) return depth;
+  depth.set(flow.start, 0);
+  const queue = [flow.start];
+  while (queue.length) {
+    const id = queue.shift();
+    const n = flow.nodes[id];
+    for (const [p] of nodePorts(n)) {
+      const t = getPort(n, p);
+      if (t && flow.nodes[t] && !depth.has(t)) { depth.set(t, depth.get(id) + 1); queue.push(t); }
+    }
+  }
+  return depth;
+}
+
+/** Places nodes that have no position: one column per step from the start. */
+function autoLayout(flow) {
+  const depth = reachable(flow);
+  const last = Math.max(0, ...depth.values()) + 1;
+  const rows = new Map();
+  for (const id of Object.keys(flow.nodes)) {
+    if (flow.layout[id]) continue;
+    const d = depth.has(id) ? depth.get(id) : last;
+    const r = rows.get(d) || 0;
+    rows.set(d, r + 1);
+    flow.layout[id] = [40 + d * 240, 40 + r * 140];
+  }
+}
+
+function nodeSummary(n) {
+  const cond = describeWhen(n.when);
+  switch (n.type) {
+    case "if": return cond ? `si ${cond}` : "condition à définir";
+    case "switch": return `${n.cases.length} condition${n.cases.length > 1 ? "s" : ""}, dans l'ordre`;
+    case "action": return (n.action || "action à choisir") + (n.hold_ms ? ` · ${n.hold_ms} ms` : "");
+    case "wait": return `${n.ms ?? 0} ms`;
+    case "wait_state": return `${cond || "état à définir"} · max ${n.timeout_ms ?? 5000} ms`;
+    case "say": return n.text[0] ? `« ${n.text[0]} »` : "texte à écrire";
+    default: {
+      const label = OUTCOMES.find(([k]) => k === n.outcome)?.[1] ?? n.outcome;
+      return n.text[0] ? `« ${n.text[0]} »` : `${label} · réponses par défaut`;
+    }
+  }
+}
+
+/** [kind, text, node id or null] for one workflow. */
+function flowProblems(flow, actions, uses) {
+  const out = [];
+  if (!flow.phrases.length) out.push(["err", "Aucune phrase : le workflow ne peut pas être déclenché.", null]);
+  for (const p of flow.phrases) if (uses.get(p) > 1) out.push(["err", `« ${p} » est utilisée plusieurs fois.`, null]);
+  if (!flow.nodes[flow.start]) out.push(["err", "Aucun nœud de départ.", null]);
+  const seen = reachable(flow);
+  for (const [id, n] of Object.entries(flow.nodes)) {
+    const at = `Nœud ${id} : `;
+    if (n.type === "action") {
+      const a = actions.get(n.action);
+      if (!n.action) out.push(["err", at + "aucune action choisie.", id]);
+      else if (state.actions.length && !a) out.push(["warn", at + "action absente de la liste du jeu.", id]);
+      if (n.hold_ms != null && a && !a.holdable) out.push(["warn", at + "action non maintenable, le jeu refusera le maintien.", id]);
+    }
+    if ((n.type === "if" || n.type === "wait_state") && !Object.keys(n.when).length) out.push(["err", at + "aucune condition.", id]);
+    if (n.type === "switch" && !n.cases.length) out.push(["err", at + "aucune condition.", id]);
+    if (n.type === "switch" && n.cases.some((c) => !Object.keys(c.when).length)) out.push(["err", at + "une condition est vide.", id]);
+    if (n.type === "wait" && !(n.ms >= 0 && n.ms <= 60000)) out.push(["err", at + "durée entre 0 et 60000 ms.", id]);
+    if (n.type === "wait_state" && !(n.timeout_ms >= 1 && n.timeout_ms <= 60000)) out.push(["err", at + "délai entre 1 et 60000 ms.", id]);
+    if (n.type === "say" && !n.text.length) out.push(["err", at + "aucun texte.", id]);
+    if (!seen.has(id)) out.push(["warn", at + "jamais atteint depuis le départ.", id]);
+  }
+  return out;
+}
+
+function renderTabs() {
+  // On the commands tab, point to the workflows: converted commands live there now.
+  const hint = $("#flows-hint");
+  hint.hidden = !state.table.flow.length;
+  hint.replaceChildren(Object.assign(document.createElement("span"), { textContent: "Workflows :" }), ...state.table.flow.map((f, i) => {
+    const b = Object.assign(document.createElement("button"), { textContent: flowLabel(f, i), title: "Ouvrir dans l'onglet Workflows" });
+    b.onclick = () => openFlow(i);
+    return b;
+  }));
+  $("#tab-btn-commands").textContent = `Commandes (${state.table.command.length})`;
+  $("#tab-btn-flows").textContent = `Workflows (${state.table.flow.length})`;
+  for (const name of ["commands", "flows"]) {
+    $(`#tab-btn-${name}`).setAttribute("aria-selected", String(wf.tab === name));
+    $(`#tab-${name}`).hidden = wf.tab !== name;
+  }
+  if (wf.tab === "flows") renderFlows();
+}
+
+function showTab(name) {
+  wf.tab = name;
+  sessionStorage.setItem("jarvis-tab", name);
+  renderTabs();
+}
+
+function renderFlows() {
+  const flows = state.table.flow;
+  if (wf.cur >= flows.length) wf.cur = flows.length - 1;
+  if (wf.cur < 0) wf.cur = 0;
+  $("#wf-empty").hidden = flows.length > 0;
+  $("#wf-main").hidden = !flows.length;
+  if (!flows.length) return;
+  renderFlowList();
+  const flow = curFlow();
+  if (wf.sel && !flow.nodes[wf.sel]) wf.sel = null;
+  autoLayout(flow);
+  $("#wf-name").value = flow.name;
+  renderFlowPhrases(flow);
+  const problems = flowProblems(flow, actionMap(), phraseUses());
+  renderNodes(flow, new Set(problems.filter(([k, , id]) => k === "err" && id).map(([, , id]) => id)));
+  renderInspector(flow);
+  const msgs = $("#wf-msgs");
+  msgs.replaceChildren(...problems.map(([kind, text]) => Object.assign(document.createElement("div"), { className: "msg " + kind, textContent: text })));
+}
+
+/** One card per workflow: name, phrases, and how many problems it has. */
+function renderFlowList() {
+  const actions = actionMap();
+  const uses = phraseUses();
+  const box = $("#wf-list");
+  box.replaceChildren(...state.table.flow.map((f, i) => {
+    const b = document.createElement("button");
+    b.className = "wf-item";
+    b.setAttribute("role", "listitem");
+    b.setAttribute("aria-current", String(i === wf.cur));
+    const errs = flowProblems(f, actions, uses).filter(([k]) => k === "err").length;
+    const n = Object.keys(f.nodes).length;
+    b.innerHTML = `<b></b><span class="sub"></span><span class="sub"></span>`;
+    b.querySelector("b").textContent = flowLabel(f, i);
+    const [phrases, info] = b.querySelectorAll(".sub");
+    phrases.textContent = f.phrases.length ? f.phrases.map((p) => `« ${p} »`).join(", ") : "aucune phrase";
+    phrases.title = phrases.textContent;
+    info.textContent = `${n} nœud${n > 1 ? "s" : ""}` + (errs ? ` · ${errs} erreur${errs > 1 ? "s" : ""}` : "");
+    if (errs) info.classList.add("err");
+    b.onclick = () => openFlow(i);
+    return b;
+  }));
+  const add = Object.assign(document.createElement("button"), { className: "wf-item new", textContent: "+ Workflow" });
+  add.onclick = () => addFlow();
+  box.append(add);
+}
+
+function openFlow(i) {
+  wf.cur = i;
+  wf.sel = null;
+  showTab("flows");
+}
+
+function renderFlowPhrases(flow) {
+  const uses = phraseUses();
+  const box = $("#wf-phrases");
+  box.replaceChildren();
+  for (const p of flow.phrases) {
+    const chip = document.createElement("span");
+    chip.className = "chip" + (uses.get(p) > 1 ? " dup" : "");
+    chip.textContent = p;
+    const x = document.createElement("button");
+    x.textContent = "×";
+    x.title = "Retirer cette phrase";
+    x.onclick = () => { flow.phrases = flow.phrases.filter((y) => y !== p); setDirty(true); render(); };
+    chip.append(x);
+    box.append(chip);
+  }
+  const add = document.createElement("input");
+  add.type = "text";
+  add.id = "wf-phrase-in";
+  add.placeholder = "phrase qui déclenche le workflow, Entrée pour ajouter";
+  add.onkeydown = (ev) => {
+    if (ev.key !== "Enter") return;
+    ev.preventDefault();
+    const fresh = add.value.split(",").map(normalize).filter((p) => p && !flow.phrases.includes(p));
+    if (!fresh.length) return;
+    flow.phrases.push(...fresh);
+    setDirty(true);
+    render();
+    $("#wf-phrase-in")?.focus();
+  };
+  box.append(add);
+}
+
+const portPoint = (flow, id, i) => [flow.layout[id][0] + NODE_W, flow.layout[id][1] + 62 + i * 20];
+const inPoint = (flow, id) => [flow.layout[id][0], flow.layout[id][1] + 13];
+function edgePath(a, b) {
+  const dx = Math.max(50, Math.abs(b[0] - a[0]) / 2);
+  return `M${a[0]} ${a[1]} C${a[0] + dx} ${a[1]} ${b[0] - dx} ${b[1]} ${b[0]} ${b[1]}`;
+}
+
+function drawEdges() {
+  const flow = curFlow();
+  const svg = $("#wf-svg");
+  if (!flow) return;
+  const paths = [];
+  let w = 1200, h = 600;
+  for (const [id, n] of Object.entries(flow.nodes)) {
+    const [x, y] = flow.layout[id];
+    w = Math.max(w, x + NODE_W + 240);
+    h = Math.max(h, y + nodeHeight(n) + 160);
+    nodePorts(n).forEach(([p], i) => {
+      const t = getPort(n, p);
+      if (!t || !flow.nodes[t]) return;
+      const hot = wf.sel === id || wf.sel === t;
+      paths.push(`<path class="wf-edge${hot ? " hot" : ""}" d="${edgePath(portPoint(flow, id, i), inPoint(flow, t))}"/>`);
+    });
+  }
+  if (wf.drag) paths.push(`<path class="wf-edge hot" d="${wf.drag}"/>`);
+  svg.innerHTML = paths.join("");
+  svg.setAttribute("width", w);
+  svg.setAttribute("height", h);
+  Object.assign($("#wf-world").style, { width: w + "px", height: h + "px" });
+}
+
+function renderNodes(flow, bad) {
+  const box = $("#wf-nodes");
+  box.replaceChildren();
+  for (const [id, n] of Object.entries(flow.nodes)) {
+    const t = NODE_TYPES[n.type];
+    const el = document.createElement("div");
+    el.className = "wf-node" + (wf.sel === id ? " sel" : "") + (bad.has(id) ? " bad" : "");
+    el.tabIndex = 0;
+    el.dataset.id = id;
+    el.setAttribute("aria-label", `${t.label} ${id} : ${nodeSummary(n)}`);
+    const [x, y] = flow.layout[id];
+    Object.assign(el.style, { left: x + "px", top: y + "px", height: nodeHeight(n) + "px" });
+    el.innerHTML = `<div class="wf-head t-${n.type}"><span></span><span class="id"></span></div><div class="wf-sum"></div><span class="wf-dot in"></span>`;
+    el.querySelector(".wf-head span").textContent = t.label;
+    el.querySelector(".id").textContent = id;
+    const sum = el.querySelector(".wf-sum");
+    sum.textContent = sum.title = nodeSummary(n);
+    if (flow.start === id) el.append(Object.assign(document.createElement("span"), { className: "wf-start", textContent: "▶ départ" }));
+    for (const [p, label] of nodePorts(n)) {
+      const row = document.createElement("div");
+      row.className = "wf-port";
+      row.append(Object.assign(document.createElement("span"), { textContent: label, title: label }));
+      const dot = document.createElement("span");
+      dot.className = "wf-dot" + (getPort(n, p) ? " on" : "");
+      dot.title = `« ${label} » : tirer vers un nœud pour relier, vers le vide pour couper`;
+      dot.onpointerdown = (ev) => startConnect(ev, id, p);
+      row.append(dot);
+      el.append(row);
+    }
+    el.querySelector(".wf-head").onpointerdown = (ev) => startMove(ev, id, el);
+    el.onclick = () => selectNode(id);
+    el.onkeydown = (ev) => {
+      if (ev.target !== el) return;
+      const step = { ArrowLeft: [-10, 0], ArrowRight: [10, 0], ArrowUp: [0, -10], ArrowDown: [0, 10] }[ev.key];
+      if (step) {
+        ev.preventDefault();
+        const [px, py] = flow.layout[id];
+        flow.layout[id] = [Math.max(0, px + step[0]), Math.max(20, py + step[1])];
+        el.style.left = flow.layout[id][0] + "px";
+        el.style.top = flow.layout[id][1] + "px";
+        drawEdges();
+        setDirty(true);
+      } else if (ev.key === "Enter" || ev.key === " ") {
+        ev.preventDefault();
+        selectNode(id);
+      }
+    };
+    box.append(el);
+  }
+  drawEdges();
+}
+
+function selectNode(id) {
+  wf.sel = id;
+  renderFlows();
+  document.querySelector(`.wf-node[data-id="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
+}
+
+function startMove(ev, id, el) {
+  if (ev.button !== 0) return;
+  ev.preventDefault();
+  const flow = curFlow();
+  const [sx, sy] = flow.layout[id];
+  const [ox, oy] = [ev.clientX, ev.clientY];
+  let moved = false;
+  const move = (e) => {
+    if (!moved && Math.abs(e.clientX - ox) + Math.abs(e.clientY - oy) < 4) return;
+    moved = true;
+    const x = Math.max(0, Math.round((sx + e.clientX - ox) / 10) * 10);
+    const y = Math.max(20, Math.round((sy + e.clientY - oy) / 10) * 10);
+    flow.layout[id] = [x, y];
+    el.style.left = x + "px";
+    el.style.top = y + "px";
+    drawEdges();
+  };
+  const up = () => {
+    removeEventListener("pointermove", move);
+    removeEventListener("pointerup", up);
+    if (moved) setDirty(true);
+  };
+  addEventListener("pointermove", move);
+  addEventListener("pointerup", up);
+}
+
+function startConnect(ev, id, port) {
+  if (ev.button !== 0) return;
+  ev.preventDefault();
+  ev.stopPropagation();
+  const flow = curFlow();
+  const i = nodePorts(flow.nodes[id]).findIndex(([p]) => p === port);
+  const from = portPoint(flow, id, i);
+  const move = (e) => {
+    const r = $("#wf-world").getBoundingClientRect();
+    wf.drag = edgePath(from, [e.clientX - r.left, e.clientY - r.top]);
+    drawEdges();
+  };
+  const up = (e) => {
+    removeEventListener("pointermove", move);
+    removeEventListener("pointerup", up);
+    const dragged = wf.drag;
+    wf.drag = null;
+    if (!dragged) { drawEdges(); return; } // a plain click on the dot
+    const target = document.elementFromPoint(e.clientX, e.clientY)?.closest(".wf-node")?.dataset.id;
+    const n = flow.nodes[id];
+    if (target === id) { drawEdges(); return; }
+    setPort(n, port, target);
+    setDirty(true);
+    renderFlows();
+  };
+  addEventListener("pointermove", move);
+  addEventListener("pointerup", up);
+}
+
+function renameNode(flow, from, to) {
+  if (to === from) return true;
+  if (!to || /\s/.test(to)) { toast("Identifiant vide ou avec des espaces.", true); return false; }
+  if (flow.nodes[to]) { toast(`Le nœud ${to} existe déjà.`, true); return false; }
+  const nodes = {};
+  for (const [id, n] of Object.entries(flow.nodes)) nodes[id === from ? to : id] = n;
+  for (const n of Object.values(nodes)) for (const [p] of nodePorts(n)) if (getPort(n, p) === from) setPort(n, p, to);
+  flow.nodes = nodes;
+  flow.layout[to] = flow.layout[from];
+  delete flow.layout[from];
+  if (flow.start === from) flow.start = to;
+  if (wf.sel === from) wf.sel = to;
+  return true;
+}
+
+function deleteNode(flow, id) {
+  if (Object.keys(flow.nodes).length === 1) { toast("Un workflow a au moins un nœud.", true); return; }
+  if (flow.start === id) { toast("C'est le nœud de départ : choisissez d'abord un autre départ.", true); return; }
+  delete flow.nodes[id];
+  delete flow.layout[id];
+  for (const n of Object.values(flow.nodes)) for (const [p] of nodePorts(n)) if (getPort(n, p) === id) setPort(n, p, null);
+  wf.sel = null;
+  setDirty(true);
+  render();
+}
+
+function addNode(type) {
+  const flow = curFlow();
+  const id = freeId(flow, ID_BASE[type]);
+  flow.nodes[id] = newNode(type);
+  const from = wf.sel && flow.nodes[wf.sel];
+  if (from) {
+    // Chain after the selected node: its first free port, placed to its right.
+    const ports = nodePorts(from);
+    const i = ports.findIndex(([p]) => !getPort(from, p));
+    if (i >= 0) setPort(from, ports[i][0], id);
+    const [x, y] = flow.layout[wf.sel];
+    flow.layout[id] = [x + 240, y + Math.max(0, i) * 140];
+  } else {
+    const c = $("#wf-canvas");
+    flow.layout[id] = [Math.round((c.scrollLeft + 60) / 10) * 10, Math.round((c.scrollTop + 60) / 10) * 10];
+  }
+  wf.sel = id;
+  setDirty(true);
+  render();
+}
+
+function addFlow(flow) {
+  flow = flow || {
+    name: "Nouveau workflow", phrases: [], start: "action1", layout: {},
+    nodes: {
+      action1: { type: "action", action: "", ok: "reponse1", failed: "reponse2" },
+      reponse1: { type: "reply", outcome: "ok", text: [] },
+      reponse2: { type: "reply", outcome: "failed", text: [] },
+    },
+  };
+  state.table.flow.push(flow);
+  wf.cur = state.table.flow.length - 1;
+  wf.sel = null;
+  setDirty(true);
+  showTab("flows");
+  render();
+}
+
+function renderInspector(flow) {
+  const box = $("#wf-insp");
+  box.replaceChildren();
+  const id = wf.sel;
+  const n = id && flow.nodes[id];
+  if (!n) {
+    box.innerHTML = `<p class="hint" style="margin:0">Cliquez sur un nœud pour le modifier. Avec un nœud sélectionné, « Ajouter » branche le nouveau nœud sur sa première sortie libre.</p>`;
+    return;
+  }
+  const t = NODE_TYPES[n.type];
+  const changed = () => { setDirty(true); render(); };
+  const title = document.createElement("h2");
+  title.className = `t-${n.type}`;
+  title.textContent = t.label;
+  box.append(title);
+  const field = (label, input) => {
+    const l = document.createElement("label");
+    l.append(label, input);
+    box.append(l);
+    return input;
+  };
+  const input = (props) => Object.assign(document.createElement("input"), props);
+  const lines = (list, placeholder) => {
+    const ta = document.createElement("textarea");
+    ta.value = list.join("\n");
+    ta.placeholder = placeholder;
+    ta.onchange = () => {
+      list.splice(0, list.length, ...ta.value.split("\n").map((s) => s.trim()).filter(Boolean));
+      changed();
+    };
+    return ta;
+  };
+
+  const idIn = field("Identifiant", input({ type: "text", value: id }));
+  idIn.onchange = () => { if (renameNode(flow, id, idIn.value.trim())) changed(); else idIn.value = id; };
+
+  const whenEditor = (target) => {
+    const when = document.createElement("div");
+    when.className = "when";
+    for (const [key, label, opts] of WHEN_FIELDS) {
+      const l = document.createElement("label");
+      l.textContent = label;
+      const sel = document.createElement("select");
+      for (const [v, text] of opts) sel.append(new Option(text, v));
+      sel.value = target[key] == null ? "" : String(target[key]);
+      sel.onchange = () => {
+        if (sel.value === "") delete target[key];
+        else target[key] = sel.value === "true" ? true : sel.value === "false" ? false : sel.value;
+        changed();
+      };
+      l.append(sel);
+      when.append(l);
+    }
+    return when;
+  };
+  if (n.type === "if" || n.type === "wait_state") {
+    box.append(whenEditor(n.when));
+    box.append(Object.assign(document.createElement("div"), { className: "hint", textContent: "Plusieurs critères : tous doivent être remplis." }));
+  }
+  if (n.type === "switch") {
+    n.cases.forEach((c, i) => {
+      const fs = document.createElement("fieldset");
+      fs.className = "wf-case";
+      const legend = document.createElement("legend");
+      legend.textContent = `Condition ${i + 1}`;
+      if (i > 0) {
+        const up = Object.assign(document.createElement("button"), { className: "icon", textContent: "↑", title: "Essayer avant la précédente" });
+        up.onclick = () => { [n.cases[i - 1], n.cases[i]] = [n.cases[i], n.cases[i - 1]]; changed(); };
+        legend.append(up);
+      }
+      if (n.cases.length > 1) {
+        const del = Object.assign(document.createElement("button"), { className: "icon danger", textContent: "✕", title: "Retirer cette condition" });
+        del.onclick = () => { n.cases.splice(i, 1); changed(); };
+        legend.append(del);
+      }
+      fs.append(legend, whenEditor(c.when));
+      box.append(fs);
+    });
+    const add = Object.assign(document.createElement("button"), { textContent: "+ Condition" });
+    add.onclick = () => { n.cases.push({ when: {} }); changed(); };
+    box.append(add, Object.assign(document.createElement("div"), {
+      className: "hint",
+      textContent: "Essayées dans l'ordre : la première remplie choisit la sortie, sinon « sinon ». Plusieurs critères dans une condition : tous requis.",
+    }));
+  }
+  if (n.type === "action") {
+    field("Action du jeu", actionPicker(n.action, (v) => { n.action = v; changed(); }));
+    const hold = field("Maintien (ms)", input({ type: "number", min: 1, step: 50, value: n.hold_ms ?? "", placeholder: "—" }));
+    hold.onchange = () => {
+      const v = parseInt(hold.value, 10);
+      if (Number.isFinite(v) && v > 0) n.hold_ms = v; else delete n.hold_ms;
+      changed();
+    };
+    const test = Object.assign(document.createElement("button"), { textContent: "Tester l'action dans le jeu" });
+    test.disabled = state.mode === "offline" || !n.action;
+    test.onclick = async () => {
+      try {
+        const r = await api("POST", "/api/trigger", { action: n.action, hold_ms: n.hold_ms ?? null });
+        const status = r.status.replace("TRIGGER_GAME_ACTION_STATUS_", "");
+        toast(`${n.action} → ${status}`, status !== "OK");
+      } catch (e) { toast(e.message, true); }
+    };
+    const branch = Object.assign(document.createElement("button"), { textContent: "Conditions après « ok »" });
+    branch.title = "Insère un nœud Selon sur la sortie « ok » : une suite différente selon l'état de vol";
+    branch.onclick = () => {
+      const sid = freeId(flow, "selon");
+      const [x, y] = flow.layout[id];
+      // Make room: push everything to the right of this node one column further.
+      for (const [other, pos] of Object.entries(flow.layout)) if (pos[0] > x + 100) flow.layout[other] = [pos[0] + 240, pos[1]];
+      flow.nodes[sid] = { type: "switch", cases: [{ when: {} }] };
+      if (n.ok) flow.nodes[sid].else = n.ok;
+      n.ok = sid;
+      flow.layout[sid] = [x + 240, y];
+      wf.sel = sid;
+      changed();
+    };
+    box.append(test, " ", branch);
+  }
+  if (n.type === "wait") {
+    const ms = field("Durée (ms)", input({ type: "number", min: 0, max: 60000, step: 100, value: n.ms }));
+    ms.onchange = () => { n.ms = parseInt(ms.value, 10) || 0; changed(); };
+  }
+  if (n.type === "wait_state") {
+    const to = field("Délai maximal (ms)", input({ type: "number", min: 1, max: 60000, step: 500, value: n.timeout_ms ?? 5000 }));
+    to.onchange = () => { n.timeout_ms = parseInt(to.value, 10) || 0; changed(); };
+  }
+  if (n.type === "reply") {
+    const sel = document.createElement("select");
+    for (const [k, label] of OUTCOMES) sel.append(new Option(label, k));
+    sel.value = n.outcome;
+    sel.onchange = () => { n.outcome = sel.value; changed(); };
+    field("Issue (journal et réglages de la voix)", sel);
+  }
+  if (n.type === "say" || n.type === "reply") {
+    const ta = field("Texte, une ligne par variante", lines(n.text, n.type === "reply" ? "vide : réponses par défaut" : "Prêt pour l'atterrissage."));
+    const play = Object.assign(document.createElement("button"), { textContent: "▶ Écouter" });
+    play.onclick = () => {
+      const line = ta.value.split("\n").map((s) => s.trim()).find(Boolean);
+      if (line) speakText(line);
+    };
+    box.append(play, Object.assign(document.createElement("div"), { className: "hint", textContent: "Variables : {phrase}, {action}, {reason}." }));
+  }
+
+  const ports = document.createElement("div");
+  ports.className = "wf-ports";
+  ports.append(Object.assign(document.createElement("h3"), { textContent: "Sorties" }));
+  box.append(ports);
+  for (const [p, label] of nodePorts(n)) {
+    const sel = document.createElement("select");
+    sel.append(new Option("— fin", ""));
+    for (const other of Object.keys(flow.nodes)) if (other !== id) sel.append(new Option(other, other));
+    sel.value = getPort(n, p) || "";
+    sel.onchange = () => { setPort(n, p, sel.value); changed(); };
+    field(label, sel);
+  }
+
+  const row = document.createElement("div");
+  row.className = "toolbar";
+  row.style.margin = "4px 0 0";
+  const start = Object.assign(document.createElement("button"), { textContent: "Définir comme départ" });
+  start.disabled = flow.start === id;
+  start.onclick = () => { flow.start = id; changed(); };
+  const del = Object.assign(document.createElement("button"), { textContent: "Supprimer le nœud", className: "danger" });
+  del.onclick = () => deleteNode(flow, id);
+  row.append(start, del);
+  box.append(row);
+}
+
+$("#tab-btn-commands").onclick = () => showTab("commands");
+$("#tab-btn-flows").onclick = () => showTab("flows");
+$("#wf-name").onchange = () => { curFlow().name = $("#wf-name").value.trim(); setDirty(true); renderFlows(); };
+$("#wf-new-empty").onclick = () => addFlow();
+$("#wf-del").onclick = () => {
+  const f = curFlow();
+  if (!confirm(`Supprimer le workflow « ${flowLabel(f, wf.cur)} » ?`)) return;
+  state.table.flow.splice(wf.cur, 1);
+  wf.sel = null;
+  setDirty(true);
+  render();
+};
+$("#wf-add").append(...Object.entries(NODE_TYPES).map(([type, t]) => {
+  const b = Object.assign(document.createElement("button"), { textContent: "+ " + t.label, className: `t-${type}` });
+  b.onclick = () => addNode(type);
+  return b;
+}));
+
 async function save() {
   const uses = phraseUses();
   const actions = actionMap();
-  const blocking = state.table.command.flatMap((c) => problems(c, actions, uses)).filter(([k]) => k === "err");
+  const blocking = [
+    ...state.table.command.flatMap((c) => problems(c, actions, uses)),
+    ...state.table.flow.flatMap((f) => flowProblems(f, actions, uses)),
+  ].filter(([k]) => k === "err");
   if (blocking.length) { toast(blocking[0][1], true); return; }
   const body = {
     min_confidence: Number(state.table.min_confidence),
@@ -710,7 +1511,7 @@ async function save() {
       if (hold_ms) c.hold_ms = hold_ms;
       return c;
     }),
-    flow: state.table.flow,
+    flow: state.table.flow.map(flowToServer),
   };
   try {
     const saved = await api("PUT", "/api/config", body);

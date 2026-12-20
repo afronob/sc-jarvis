@@ -3,7 +3,7 @@
 //!
 //!     cargo run --bin jarvis-admin                  actions from actions.json, no game
 //!     cargo run --bin jarvis-admin -- --mock        mock game (list + test actions)
-//!     cargo run --bin jarvis-admin -- --live        real game (asks for the passphrase)
+//!     cargo run --bin jarvis-admin -- --live        real game (asks for the passphrase); saves actions.json
 //!
 //! Options: --config <commands.toml>  --actions <actions.json>  --log <jarvis-log.jsonl>  --port <8787>
 //!
@@ -137,7 +137,8 @@ async fn main() -> Result<()> {
     }
 
     let router = Router::new()
-        .route("/", get(|| async { Html(PAGE) }))
+        // no-store: the page is built into the binary, so a rebuild must show at once.
+        .route("/", get(|| async { ([(axum::http::header::CACHE_CONTROL, "no-store")], Html(PAGE)) }))
         .route("/api/state", get(state))
         .route("/api/config", put(save_config))
         .route("/api/actions/refresh", post(refresh_actions))
@@ -179,8 +180,25 @@ async fn load_actions(app: &App) -> Result<usize> {
     };
     actions.sort_by(|a, b| (&a.category, &a.name).cmp(&(&b.category, &b.name)));
     let n = actions.len();
+    // From the real game (not the mock): keep a copy, so the list is there with the game closed.
+    if app.game.as_ref().is_some_and(|g| !g.is_mock()) && n > 0 {
+        let text = match save_actions(&app.actions_file, &actions) {
+            Ok(()) => format!("{n} actions du jeu enregistrées dans {}", app.actions_file.display()),
+            Err(e) => format!("warning: liste des actions non enregistrée : {e:#}"),
+        };
+        eprintln!("{text}");
+        app.journal.log(Event::new("info").detail(text));
+    }
     *app.actions.write().await = actions;
     Ok(n)
+}
+
+/// Writes the action list in list-actions' format, through a temporary file.
+fn save_actions(path: &std::path::Path, actions: &[Action]) -> Result<()> {
+    let tmp = path.with_extension("json.tmp");
+    std::fs::write(&tmp, serde_json::to_string_pretty(actions)?).with_context(|| format!("writing {}", tmp.display()))?;
+    std::fs::rename(&tmp, path).with_context(|| format!("replacing {}", path.display()))?;
+    Ok(())
 }
 
 struct ApiError(StatusCode, String);
@@ -314,8 +332,12 @@ async fn jarvis_restart(State(app): State<Arc<App>>) -> Result<Json<Status>, Api
 }
 async fn voices() -> Json<serde_json::Value> {
     let system = tokio::task::spawn_blocking(speech::system_voices).await.unwrap_or_default();
+    let piper = speech::piper_voices();
+    let speakers: serde_json::Map<String, serde_json::Value> =
+        piper.iter().map(|v| (v.clone(), speech::piper_speakers(v).into())).filter(|(_, s)| s != &serde_json::json!([])).collect();
     Json(serde_json::json!({
-        "piper": speech::piper_voices(),
+        "piper": piper,
+        "piper_speakers": speakers,
         "piper_installed": speech::piper_binary().exists(),
         "system": system,
     }))

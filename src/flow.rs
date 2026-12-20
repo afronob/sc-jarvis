@@ -81,6 +81,13 @@ pub enum Node {
         #[serde(rename = "else", default, skip_serializing_if = "Option::is_none")]
         otherwise: Option<String>,
     },
+    /// Several conditions, tried in order: the first that holds picks the way.
+    /// `else` (none holds) receives the first condition's reason as `{reason}`.
+    Switch {
+        cases: Vec<Case>,
+        #[serde(rename = "else", default, skip_serializing_if = "Option::is_none")]
+        otherwise: Option<String>,
+    },
     /// Triggers a game action.
     Action {
         action: String,
@@ -124,18 +131,36 @@ pub enum Node {
     },
 }
 
+/// One way out of a [`Node::Switch`].
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Case {
+    pub when: When,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<String>,
+}
+
 fn default_timeout() -> u32 {
     DEFAULT_TIMEOUT_MS
 }
 
 impl Node {
     /// The output ports: (port name, target).
-    pub fn ports(&self) -> Vec<(&'static str, Option<&str>)> {
+    pub fn ports(&self) -> Vec<(String, Option<&str>)> {
+        fn named<'a>(list: &[(&str, &'a Option<String>)]) -> Vec<(String, Option<&'a str>)> {
+            list.iter().map(|(n, t)| (n.to_string(), t.as_deref())).collect()
+        }
         match self {
-            Node::If { then, otherwise, .. } => vec![("then", then.as_deref()), ("else", otherwise.as_deref())],
-            Node::Action { ok, failed, .. } => vec![("ok", ok.as_deref()), ("failed", failed.as_deref())],
-            Node::Wait { next, .. } | Node::Say { next, .. } | Node::Reply { next, .. } => vec![("next", next.as_deref())],
-            Node::WaitState { ok, timeout, .. } => vec![("ok", ok.as_deref()), ("timeout", timeout.as_deref())],
+            Node::If { then, otherwise, .. } => named(&[("then", then), ("else", otherwise)]),
+            Node::Switch { cases, otherwise } => cases
+                .iter()
+                .enumerate()
+                .map(|(i, c)| (format!("cases[{i}]"), c.next.as_deref()))
+                .chain([("else".to_owned(), otherwise.as_deref())])
+                .collect(),
+            Node::Action { ok, failed, .. } => named(&[("ok", ok), ("failed", failed)]),
+            Node::Wait { next, .. } | Node::Say { next, .. } | Node::Reply { next, .. } => named(&[("next", next)]),
+            Node::WaitState { ok, timeout, .. } => named(&[("ok", ok), ("timeout", timeout)]),
         }
     }
 }
@@ -220,6 +245,10 @@ impl Flow {
             }
             match node {
                 Node::If { when, .. } if when.is_empty() => bail!("workflow {name:?}: node {id} has no condition"),
+                Node::Switch { cases, .. } if cases.is_empty() => bail!("workflow {name:?}: node {id} has no condition"),
+                Node::Switch { cases, .. } if cases.iter().any(|c| c.when.is_empty()) => {
+                    bail!("workflow {name:?}: node {id} has an empty condition")
+                }
                 Node::Action { action, .. } if action.is_empty() => bail!("workflow {name:?}: node {id} has no action"),
                 Node::Wait { ms, .. } if *ms > MAX_WAIT_MS => {
                     bail!("workflow {name:?}: node {id} waits more than {MAX_WAIT_MS} ms")
@@ -296,6 +325,18 @@ impl Runner {
                         otherwise.clone()
                     }
                 },
+                Node::Switch { cases, otherwise } => {
+                    let state = self.game.current_state();
+                    match cases.iter().find(|c| c.when.check(&state).is_ok()) {
+                        Some(case) => case.next.clone(),
+                        None => {
+                            if let Some(Err(r)) = cases.first().map(|c| c.when.check(&state)) {
+                                reason = r;
+                            }
+                            otherwise.clone()
+                        }
+                    }
+                }
                 Node::Action { action, hold_ms, ok, failed } => {
                     last_action = action.clone();
                     let (next, step_ok) = if self.dry_run {
@@ -458,7 +499,7 @@ mod tests {
         let flow = &t.flows[0];
         assert_eq!(flow.phrases, ["préparer l'atterrissage"]);
         assert_eq!(flow.layout.keys().collect::<Vec<_>>(), ["gear"]);
-        let text = toml::to_string_pretty(&t).unwrap();
+        let text = toml::to_string(&t).unwrap();
         let back = table(&text);
         assert_eq!(back.flows, t.flows);
     }
@@ -522,6 +563,49 @@ mod tests {
         let report = r.run(&flow, "préparer l'atterrissage", 1.0).await;
         assert_eq!(report.outcome, Some(Outcome::Failed));
         assert_eq!(report.spoken, ["Échec : le train est en cours de sortie."]);
+        let _ = std::fs::remove_file(log);
+    }
+
+    #[tokio::test]
+    async fn switch_takes_the_first_matching_case() {
+        // Mock start: landed, gear retracted, lights off.
+        let text = r#"
+            [[flow]]
+            phrases = ["statut"]
+            start = "s"
+            [flow.nodes.s]
+            type = "switch"
+            cases = [
+                { when = { gear = "deployed" }, next = "deployed" },
+                { when = { landed = true, lights = false }, next = "dark" },
+                { when = { landed = true }, next = "landed" },
+            ]
+            else = "other"
+            [flow.nodes.deployed]
+            type = "say"
+            text = ["deployed"]
+            [flow.nodes.dark]
+            type = "say"
+            text = ["dark"]
+            [flow.nodes.landed]
+            type = "say"
+            text = ["landed"]
+            [flow.nodes.other]
+            type = "say"
+            text = ["{reason}"]
+            "#;
+        let t = table(text);
+        let flow = t.flows[0].clone();
+        let (r, _, log) = runner(t.clone()).await;
+        assert_eq!(r.run(&flow, "statut", 1.0).await.spoken, ["dark"]);
+        let mut only_deployed = flow.clone();
+        if let Some(Node::Switch { cases, .. }) = only_deployed.nodes.get_mut("s") {
+            cases.truncate(1);
+        }
+        assert_eq!(r.run(&only_deployed, "statut", 1.0).await.spoken, ["le train est déjà rentré"]);
+        let empty = text.replace("{ when = { landed = true }, next", "{ when = {}, next");
+        assert_ne!(empty, text);
+        assert!(toml::from_str::<CommandTable>(&empty).unwrap().normalized().is_err());
         let _ = std::fs::remove_file(log);
     }
 

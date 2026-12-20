@@ -42,6 +42,9 @@ pub struct SpeechSettings {
     pub engine: Engine,
     /// File name without extension in third_party/piper-voices.
     pub piper_voice: String,
+    /// Speaker of a multi-speaker Piper voice, by name (e.g. "pierre"); empty: the first.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub piper_speaker: String,
     /// Empty: the first French system voice.
     pub system_voice: String,
     /// 0..1
@@ -60,6 +63,7 @@ impl Default for SpeechSettings {
             enabled: true,
             engine: Engine::Auto,
             piper_voice: "fr_FR-tom-medium".into(),
+            piper_speaker: String::new(),
             system_voice: String::new(),
             volume: 1.0,
             speed: 1.0,
@@ -95,6 +99,18 @@ impl SpeechSettings {
     fn piper_model(&self) -> PathBuf {
         Path::new(VOICES_DIR).join(format!("{}.onnx", self.piper_voice))
     }
+
+    /// Piper's `--speaker` number for `piper_speaker`; `None` for the voice's default.
+    fn piper_speaker_id(&self) -> Result<Option<u32>> {
+        if self.piper_speaker.is_empty() {
+            return Ok(None);
+        }
+        let speakers = speaker_map(&self.piper_voice);
+        match speakers.iter().find(|(name, _)| *name == self.piper_speaker) {
+            Some((_, id)) => Ok(Some(*id)),
+            None => bail!("la voix {} n'a pas de locuteur {:?}", self.piper_voice, self.piper_speaker),
+        }
+    }
 }
 
 pub fn piper_binary() -> PathBuf {
@@ -111,6 +127,31 @@ pub fn piper_voices() -> Vec<String> {
         .collect();
     voices.sort();
     voices
+}
+
+/// Speakers of a Piper voice (name, id), sorted by id, from its `.onnx.json`.
+/// Empty for a single-speaker voice or an unreadable file.
+fn speaker_map(voice: &str) -> Vec<(String, u32)> {
+    let path = Path::new(VOICES_DIR).join(format!("{voice}.onnx.json"));
+    let Ok(text) = std::fs::read_to_string(path) else { return Vec::new() };
+    let Ok(json) = serde_json::from_str::<serde_json::Value>(&text) else { return Vec::new() };
+    let mut speakers: Vec<(String, u32)> = json["speaker_id_map"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter_map(|(name, id)| Some((name.clone(), u32::try_from(id.as_u64()?).ok()?)))
+        .collect();
+    speakers.sort_by_key(|(_, id)| *id);
+    speakers
+}
+
+/// Speaker names of a Piper voice, in Piper's order; empty if it has only one.
+pub fn piper_speakers(voice: &str) -> Vec<String> {
+    let speakers = speaker_map(voice);
+    if speakers.len() < 2 {
+        return Vec::new();
+    }
+    speakers.into_iter().map(|(name, _)| name).collect()
 }
 
 /// Installed system voices (Windows SAPI names; empty elsewhere).
@@ -221,6 +262,7 @@ struct Piper {
     stdin: ChildStdin,
     stdout: BufReader<ChildStdout>,
     voice: String,
+    speaker: String,
     speed: f32,
     dir: PathBuf,
 }
@@ -243,15 +285,15 @@ impl Piper {
         if !model.exists() {
             bail!("voix {} introuvable dans {VOICES_DIR}", s.piper_voice);
         }
+        let speaker = s.piper_speaker_id()?;
         let dir = std::env::temp_dir().join(format!("jarvis-piper-{}", std::process::id()));
         std::fs::create_dir_all(&dir)?;
-        let mut child = Command::new(&binary)
-            .arg("--model")
-            .arg(&model)
-            .arg("--output_dir")
-            .arg(&dir)
-            .arg("--length_scale")
-            .arg(format!("{:.3}", 1.0 / s.speed))
+        let mut cmd = Command::new(&binary);
+        cmd.arg("--model").arg(&model).arg("--output_dir").arg(&dir).arg("--length_scale").arg(format!("{:.3}", 1.0 / s.speed));
+        if let Some(id) = speaker {
+            cmd.arg("--speaker").arg(id.to_string());
+        }
+        let mut child = cmd
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -259,7 +301,7 @@ impl Piper {
             .with_context(|| format!("starting {}", binary.display()))?;
         let stdin = child.stdin.take().context("piper stdin")?;
         let stdout = BufReader::new(child.stdout.take().context("piper stdout")?);
-        Ok(Self { child, stdin, stdout, voice: s.piper_voice.clone(), speed: s.speed, dir })
+        Ok(Self { child, stdin, stdout, voice: s.piper_voice.clone(), speaker: s.piper_speaker.clone(), speed: s.speed, dir })
     }
 
     /// Synthesises one line; returns mono samples and their rate.
@@ -282,7 +324,7 @@ impl Piper {
 }
 
 fn say_piper(piper: &mut Option<Piper>, text: &str, s: &SpeechSettings) -> Result<()> {
-    if piper.as_ref().is_some_and(|p| p.voice != s.piper_voice || p.speed != s.speed) {
+    if piper.as_ref().is_some_and(|p| p.voice != s.piper_voice || p.speaker != s.piper_speaker || p.speed != s.speed) {
         *piper = None;
     }
     if piper.is_none() {
@@ -429,5 +471,14 @@ mod tests {
         assert!(!s.says("ok") && s.says("failed"));
         assert_eq!(s.piper_voice, "fr_FR-tom-medium");
         assert!(toml::from_str::<SpeechSettings>("volum = 1").is_err());
+        assert_eq!(s.piper_speaker, "");
+        assert_eq!(s.piper_speaker_id().unwrap(), None);
+    }
+
+    #[test]
+    fn unknown_speaker_is_an_error() {
+        let s = SpeechSettings { piper_voice: "no-such-voice".into(), piper_speaker: "pierre".into(), ..Default::default() };
+        assert!(s.piper_speaker_id().is_err());
+        assert!(piper_speakers("no-such-voice").is_empty());
     }
 }

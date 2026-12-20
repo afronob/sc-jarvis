@@ -45,7 +45,7 @@ Options: `--config <file>` (default `commands.toml`),
 cargo build --bins                          # jarvis and jarvis-admin
 cargo run --bin jarvis-admin                # actions from actions.json, no game
 cargo run --bin jarvis-admin -- --mock      # mock game: list and test actions
-cargo run --bin jarvis-admin -- --live      # real game (asks for the passphrase)
+cargo run --bin jarvis-admin -- --live      # real game (asks for the passphrase), saves actions.json
 ```
 
 Open http://127.0.0.1:8787/ to edit `commands.toml`: phrases, actions, `hold_ms`,
@@ -119,17 +119,22 @@ outcome = "failed"
 | type | fields | ports |
 |---|---|---|
 | `if` | `when` | `then`, `else` |
+| `switch` | `cases = [{ when = {…}, next = "id" }, …]`, tried in order | each case's `next`, `else` |
 | `action` | `action`, `hold_ms` | `ok`, `failed` |
 | `wait` | `ms` | `next` |
 | `wait_state` | `when`, `timeout_ms` (default 5000) | `ok`, `timeout` |
 | `say` | `text` (one picked at random) | `next` |
 | `reply` | `outcome` (ok, skipped, failed), `text` (else `[replies]`) | `next` |
 
-Waits are capped at 60 s, and a run stops after 100 steps. Each `[[command]]` runs as a
+Several criteria in one `when` must all hold. In the admin page, "Conditions après « ok »" on an
+action inserts a `switch` after its `ok` port. Waits are capped at 60 s, and a run stops after 100 steps. Each `[[command]]` runs as a
 small workflow (if → action → reply), so both behave the same. Workflows run side by side,
 but the same one never twice at once. With `--dry-run`, actions are logged and count as
 done. An action not followed by a `reply` is logged as a step (`ÉTAPE` in the admin console).
-The admin page keeps workflows when it saves, but doesn't edit them yet.
+The admin page's **Workflows** tab edits them on a canvas: drag a node's header to move it
+(or use the arrow keys), drag from an output dot to a node to link them, or to empty space
+to cut the link; the panel on the right edits the selected node and its links. "→ Workflow"
+on a command converts it. Node positions are saved in `[flow.layout]`.
 
 ### Voice
 

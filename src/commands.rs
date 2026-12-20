@@ -84,7 +84,7 @@ const SAVE_HEADER: &str = "# Voice commands: each phrase the player says maps to
 # - [[flow]] workflows: phrases, start, and [flow.nodes.<id>] steps of type if, action,
 #   wait, wait_state, say, reply. See src/flow.rs.
 # - [speech] Jarvis's voice: engine auto | piper | system, piper_voice (file name in
-#   third_party/piper-voices), volume 0..1, speed 0.5..2, and say_ok / say_skipped / say_failed.
+#   third_party/piper-voices), piper_speaker (multi-speaker voices, e.g. \"pierre\"), volume 0..1, speed 0.5..2, and say_ok / say_skipped / say_failed.
 
 ";
 
@@ -121,7 +121,7 @@ impl CommandTable {
 
     /// Writes the table as TOML, through a temporary file so a crash never leaves half a file.
     pub fn save(&self, path: &Path) -> Result<()> {
-        let body = toml::to_string_pretty(self).context("serialising commands")?;
+        let body = toml::to_string(self).context("serialising commands")?;
         let text = format!("{SAVE_HEADER}{body}");
         let tmp = path.with_extension("toml.tmp");
         std::fs::write(&tmp, text).with_context(|| format!("writing {}", tmp.display()))?;

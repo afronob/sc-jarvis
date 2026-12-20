@@ -4,3 +4,5 @@
 /third_party
 jarvis-log.jsonl
 *.toml.tmp
+/actions.json
+*.json.tmp

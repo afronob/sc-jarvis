@@ -1,21 +1,19 @@
 # Voice commands: each phrase the player says maps to one game action.
+# Edited by jarvis-admin; comments other than this header are not kept.
 #
-# - Phrases are lowercase French words that the Vosk model knows. At startup, Vosk
-#   logs "Ignoring word missing in vocabulary" for any word it can't recognise.
+# - Phrases are lowercase French words that the Vosk model knows.
 # - `action` must be an id from `list-actions` (the game's allowlist).
 # - `hold_ms` (optional) holds the action; only for actions listed as holdable.
-#
-# The ids below match the mock. Replace them with the real ids from the game.
-
 # - `when` (optional) runs the command only in that flight state, e.g. { gear = "retracted" }.
 #   Keys: gear, vtol, transformation (retracted | deploying | deployed | retracting),
 #   landed, lights (true | false).
 # - `replies` (optional) what Jarvis answers: ok, skipped, failed. Placeholders {phrase},
 #   {action}, {reason}. A command without its own replies uses the top-level [replies].
+# - [[flow]] workflows: phrases, start, and [flow.nodes.<id>] steps of type if, action,
+#   wait, wait_state, say, reply. See src/flow.rs.
 # - [speech] Jarvis's voice: engine auto | piper | system, piper_voice (file name in
-#   third_party/piper-voices), volume 0..1, speed 0.5..2, and say_ok / say_skipped / say_failed.
+#   third_party/piper-voices), piper_speaker (multi-speaker voices, e.g. "pierre"), volume 0..1, speed 0.5..2, and say_ok / say_skipped / say_failed.
 
-# Minimum average word confidence (0..1) to accept a phrase.
 min_confidence = 0.6
 
 [replies]
@@ -25,34 +23,14 @@ failed = ["Impossible : {reason}.", "Échec, {reason}."]
 
 [speech]
 enabled = true
-engine = "auto"                  # Piper if installed, else the system voice
+engine = "system"
 piper_voice = "fr_FR-tom-medium"
-system_voice = ""                # empty: the first French system voice
+system_voice = "Microsoft Hortense Desktop (fr-FR)"
 volume = 1.0
 speed = 1.0
 say_ok = true
 say_skipped = true
 say_failed = true
-
-[[command]]
-phrases = ["sortir le train"]
-action = "v_toggle_landing_system"
-when = { gear = "retracted" }
-replies = { ok = ["Train sorti.", "Train d'atterrissage déployé."] }
-
-[[command]]
-phrases = ["rentrer le train"]
-action = "v_toggle_landing_system"
-when = { gear = "deployed" }
-replies = { ok = ["Train rentré.", "Train d'atterrissage rentré."] }
-
-[[command]]
-phrases = ["train d'atterrissage"]
-action = "v_toggle_landing_system"
-
-[[command]]
-phrases = ["ping", "ping radar", "scan"]
-action = "v_invoke_ping"
 
 [[command]]
 phrases = ["mode quantique", "quantique"]
@@ -61,3 +39,171 @@ action = "v_toggle_quantum_mode"
 [[command]]
 phrases = ["boucliers avant", "bouclier avant"]
 action = "v_shield_raise_level_forward"
+
+[[flow]]
+name = "sortir le train"
+phrases = ["sort le train"]
+start = "condition"
+
+[flow.nodes.action]
+type = "action"
+action = "v_toggle_landing_system"
+ok = "ok"
+failed = "echec"
+
+[flow.nodes.condition]
+type = "if"
+then = "action"
+else = "ignoree"
+
+[flow.nodes.condition.when]
+gear = "retracted"
+
+[flow.nodes.echec]
+type = "reply"
+outcome = "failed"
+
+[flow.nodes.ignoree]
+type = "reply"
+outcome = "skipped"
+
+[flow.nodes.ok]
+type = "reply"
+outcome = "ok"
+text = ["Train sorti.", "Train d'atterrissage déployé."]
+
+[flow.layout]
+action = [280.0, 40.0]
+condition = [40.0, 40.0]
+echec = [520.0, 180.0]
+ignoree = [280.0, 180.0]
+ok = [520.0, 40.0]
+
+[[flow]]
+name = "rentrer le train"
+phrases = ["rentre le train", "rentrer le train"]
+start = "condition"
+
+[flow.nodes.action]
+type = "action"
+action = "v_toggle_landing_system"
+ok = "ok"
+failed = "echec"
+
+[flow.nodes.condition]
+type = "if"
+then = "action"
+else = "ignoree"
+
+[flow.nodes.condition.when]
+gear = "deployed"
+
+[flow.nodes.echec]
+type = "reply"
+outcome = "failed"
+
+[flow.nodes.ignoree]
+type = "reply"
+outcome = "skipped"
+
+[flow.nodes.ok]
+type = "reply"
+outcome = "ok"
+text = ["Train rentré.", "Train d'atterrissage rentré."]
+
+[flow.layout]
+action = [280.0, 40.0]
+condition = [40.0, 40.0]
+echec = [520.0, 180.0]
+ignoree = [280.0, 180.0]
+ok = [520.0, 40.0]
+
+[[flow]]
+name = "train d'atterrissage"
+phrases = ["train d'atterrissage"]
+start = "si1"
+
+[flow.nodes.action]
+type = "action"
+action = "v_toggle_landing_system"
+ok = "attente1"
+
+[flow.nodes.action1]
+type = "action"
+action = "v_toggle_landing_system"
+ok = "attente2"
+
+[flow.nodes.attente1]
+type = "wait_state"
+timeout_ms = 5000
+ok = "reponse1"
+
+[flow.nodes.attente1.when]
+gear = "deployed"
+
+[flow.nodes.attente2]
+type = "wait_state"
+timeout_ms = 5000
+ok = "reponse2"
+
+[flow.nodes.attente2.when]
+gear = "retracted"
+
+[flow.nodes.reponse1]
+type = "reply"
+outcome = "ok"
+text = ["Train d'atterrissage sortis"]
+
+[flow.nodes.reponse2]
+type = "reply"
+outcome = "ok"
+text = ["train d'atterrissage rentrés"]
+
+[flow.nodes.si1]
+type = "if"
+then = "action"
+else = "si2"
+
+[flow.nodes.si1.when]
+gear = "retracted"
+
+[flow.nodes.si2]
+type = "if"
+then = "action1"
+
+[flow.nodes.si2.when]
+gear = "deployed"
+
+[flow.layout]
+action = [300.0, 150.0]
+action1 = [560.0, 330.0]
+attente1 = [570.0, 120.0]
+attente2 = [800.0, 330.0]
+reponse1 = [830.0, 130.0]
+reponse2 = [1040.0, 330.0]
+si1 = [40.0, 170.0]
+si2 = [290.0, 330.0]
+
+[[flow]]
+name = "ping"
+phrases = ["ping", "ping radar", "scan"]
+start = "action"
+
+[flow.nodes.action]
+type = "action"
+action = "v_invoke_ping"
+ok = "ok"
+failed = "echec"
+
+[flow.nodes.echec]
+type = "reply"
+outcome = "failed"
+
+[flow.nodes.ok]
+type = "reply"
+outcome = "ok"
+
+[flow.layout]
+action = [40.0, 40.0]
+echec = [280.0, 180.0]
+ok = [280.0, 40.0]

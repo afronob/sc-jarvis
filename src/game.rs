@@ -162,6 +162,15 @@ impl Game {
                 GEAR_TOGGLE => self.simulate_gear(),
                 "v_master_mode_set_nav" => self.simulate_master_mode(MasterMode::Nav),
                 "v_master_mode_set_scm" => self.simulate_master_mode(MasterMode::Scm),
+                // Assumed order: the game's own may differ.
+                "v_master_mode_cycle" => {
+                    let next = match self.state_tx.borrow().master_mode {
+                        Some(MasterMode::Nav) => MasterMode::Scm,
+                        Some(MasterMode::Scm) => MasterMode::Stealth,
+                        _ => MasterMode::Nav,
+                    };
+                    self.simulate_master_mode(next)
+                }
                 _ => {}
             }
         }

@@ -286,7 +286,7 @@
             <div class="wf-insp" id="wf-insp"></div>
           </div>
           <div class="msgs" id="wf-msgs"></div>
-          <div class="hint">Glisser l'en-tête d'un nœud pour le déplacer (ou flèches du clavier). Tirer depuis un point de sortie vers un nœud pour les relier, vers le vide pour couper le lien. Les liens se règlent aussi à droite.</div>
+          <div class="hint">Glisser l'en-tête d'un nœud pour le déplacer (ou flèches du clavier). Tirer depuis un point de sortie vers un nœud pour les relier, vers le vide pour couper le lien. Les liens se règlent aussi à droite. Maj+clic ou Ctrl+clic : sélection multiple ; Ctrl+C / Ctrl+V : copier-coller des nœuds, y compris d'un workflow à l'autre.</div>
         </div>
       </div>
     </div>
@@ -935,7 +935,12 @@ const NODE_TYPES = {
   reply: { label: "Réponse", ports: [["next", "suite"]] },
 };
 const ID_BASE = { switch: "selon", if: "si", action: "action", wait: "pause", wait_state: "attente", say: "parler", reply: "reponse" };
-const wf = { tab: sessionStorage.getItem("jarvis-tab") || "commands", cur: 0, sel: null, drag: null };
+// sel: the node shown in the inspector; picked: every selected node (Maj/Ctrl+clic adds), for copy.
+const wf = { tab: sessionStorage.getItem("jarvis-tab") || "commands", cur: 0, sel: null, picked: new Set(), drag: null };
+function setSel(id) {
+  wf.sel = id;
+  wf.picked = new Set(id ? [id] : []);
+}
 
 function newNode(type) {
   switch (type) {
@@ -1119,7 +1124,8 @@ function renderFlows() {
   if (!flows.length) return;
   renderFlowList();
   const flow = curFlow();
-  if (wf.sel && !flow.nodes[wf.sel]) wf.sel = null;
+  for (const id of wf.picked) if (!flow.nodes[id]) wf.picked.delete(id);
+  if (wf.sel && !flow.nodes[wf.sel]) wf.sel = [...wf.picked].pop() ?? null;
   autoLayout(flow);
   $("#wf-name").value = flow.name;
   renderFlowPhrases(flow);
@@ -1159,7 +1165,7 @@ function renderFlowList() {
 
 function openFlow(i) {
   wf.cur = i;
-  wf.sel = null;
+  setSel(null);
   showTab("flows");
 }
 
@@ -1215,7 +1221,7 @@ function drawEdges() {
     nodePorts(n).forEach(([p], i) => {
       const t = getPort(n, p);
       if (!t || !flow.nodes[t]) return;
-      const hot = wf.sel === id || wf.sel === t;
+      const hot = wf.picked.has(id) || wf.picked.has(t);
       paths.push(`<path class="wf-edge${hot ? " hot" : ""}" d="${edgePath(portPoint(flow, id, i), inPoint(flow, t))}"/>`);
     });
   }
@@ -1233,7 +1239,7 @@ function renderNodes(flow, bad) {
   for (const [id, n] of Object.entries(flow.nodes)) {
     const t = NODE_TYPES[n.type];
     const el = document.createElement("div");
-    el.className = "wf-node" + (wf.sel === id ? " sel" : "") + (bad.has(id) ? " bad" : "") + (reach.has(id) ? "" : " dead");
+    el.className = "wf-node" + (wf.picked.has(id) ? " sel" : "") + (bad.has(id) ? " bad" : "") + (reach.has(id) ? "" : " dead");
     if (!reach.has(id)) el.title = "Jamais atteint depuis le départ";
     el.tabIndex = 0;
     el.dataset.id = id;
@@ -1258,7 +1264,7 @@ function renderNodes(flow, bad) {
       el.append(row);
     }
     el.querySelector(".wf-head").onpointerdown = (ev) => startMove(ev, id, el);
-    el.onclick = () => selectNode(id);
+    el.onclick = (ev) => selectNode(id, ev.shiftKey || ev.ctrlKey || ev.metaKey);
     el.onkeydown = (ev) => {
       if (ev.target !== el) return;
       const step = { ArrowLeft: [-10, 0], ArrowRight: [10, 0], ArrowUp: [0, -10], ArrowDown: [0, 10] }[ev.key];
@@ -1280,8 +1286,16 @@ function renderNodes(flow, bad) {
   drawEdges();
 }
 
-function selectNode(id) {
-  wf.sel = id;
+/** Selects one node, or with `add` (Maj/Ctrl+clic) adds it to the selection or takes it out. */
+function selectNode(id, add = false) {
+  if (!add) setSel(id);
+  else if (wf.picked.has(id)) {
+    wf.picked.delete(id);
+    wf.sel = wf.sel === id ? ([...wf.picked].pop() ?? null) : wf.sel;
+  } else {
+    wf.picked.add(id);
+    wf.sel = id;
+  }
   renderFlows();
   document.querySelector(`.wf-node[data-id="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
 }
@@ -1353,6 +1367,7 @@ function renameNode(flow, from, to) {
   delete flow.layout[from];
   if (flow.start === from) flow.start = to;
   if (wf.sel === from) wf.sel = to;
+  if (wf.picked.delete(from)) wf.picked.add(to);
   return true;
 }
 
@@ -1362,7 +1377,7 @@ function deleteNode(flow, id) {
   delete flow.nodes[id];
   delete flow.layout[id];
   for (const n of Object.values(flow.nodes)) for (const [p] of nodePorts(n)) if (getPort(n, p) === id) setPort(n, p, null);
-  wf.sel = null;
+  setSel(null);
   setDirty(true);
   render();
 }
@@ -1395,7 +1410,7 @@ function addNode(type, props = {}) {
     const c = $("#wf-canvas");
     flow.layout[id] = [Math.round((c.scrollLeft + 60) / 10) * 10, Math.round((c.scrollTop + 60) / 10) * 10];
   }
-  wf.sel = id;
+  setSel(id);
   setDirty(true);
   render();
 }
@@ -1411,7 +1426,7 @@ function addFlow(flow) {
   };
   state.table.flow.push(flow);
   wf.cur = state.table.flow.length - 1;
-  wf.sel = null;
+  setSel(null);
   setDirty(true);
   showTab("flows");
   render();
@@ -1428,6 +1443,12 @@ function renderInspector(flow) {
   }
   const t = NODE_TYPES[n.type];
   const changed = () => { setDirty(true); render(); };
+  if (wf.picked.size > 1) {
+    box.append(Object.assign(document.createElement("p"), {
+      className: "hint",
+      textContent: `${wf.picked.size} nœuds sélectionnés : Ctrl+C pour les copier, puis Ctrl+V dans un workflow. Ci-dessous, le dernier cliqué.`,
+    }));
+  }
   const title = document.createElement("h2");
   title.className = `t-${n.type}`;
   title.textContent = t.label;
@@ -1530,7 +1551,7 @@ function renderInspector(flow) {
       if (n.ok) flow.nodes[sid].else = n.ok;
       n.ok = sid;
       flow.layout[sid] = [x + 240, y];
-      wf.sel = sid;
+      setSel(sid);
       changed();
     };
     box.append(test, " ", branch);
@@ -1591,6 +1612,88 @@ $("#tab-btn-settings").onclick = () => showTab("settings");
 $("#wf-name").onchange = () => { curFlow().name = $("#wf-name").value.trim(); setDirty(true); renderFlows(); };
 $("#wf-new-empty").onclick = () => addFlow();
 
+// ---- Copy and paste nodes (Ctrl+C / Ctrl+V on the Workflows tab), through the system
+// clipboard: works from one workflow to another, and between two pages of the admin.
+const CLIP_KEY = "sc-jarvis-nodes";
+const typing = (t) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+const idBase = (id) => id.replace(/\d+$/, "") || "noeud";
+
+/** The selected nodes, with only the links between them. */
+function copyNodes() {
+  const flow = curFlow();
+  const ids = flow ? [...wf.picked].filter((id) => flow.nodes[id]) : [];
+  if (!ids.length) return null;
+  const keep = new Set(ids);
+  const nodes = {}, layout = {};
+  for (const id of ids) {
+    const n = structuredClone(flow.nodes[id]);
+    for (const [p] of nodePorts(n)) if (getPort(n, p) && !keep.has(getPort(n, p))) setPort(n, p, null);
+    nodes[id] = n;
+    layout[id] = [...flow.layout[id]];
+  }
+  return { [CLIP_KEY]: 1, flow: flowLabel(flow, wf.cur), nodes, layout };
+}
+
+/** Adds copied nodes to the open workflow: ids made unique, links remapped, nodes selected. */
+function pasteNodes(clip) {
+  const flow = curFlow();
+  const taken = new Set(Object.keys(flow.nodes));
+  const map = {};
+  for (const id of Object.keys(clip.nodes)) {
+    let nid = id;
+    if (taken.has(nid)) {
+      let i = 1;
+      while (taken.has(idBase(id) + i)) i++;
+      nid = idBase(id) + i;
+    }
+    taken.add(nid);
+    map[id] = nid;
+  }
+  // Same workflow: just beside the originals. Another one: where the canvas is scrolled to.
+  const pos = Object.values(clip.layout);
+  const minX = Math.min(...pos.map((p) => p[0])), minY = Math.min(...pos.map((p) => p[1]));
+  const c = $("#wf-canvas");
+  const [dx, dy] = clip.flow === flowLabel(flow, wf.cur)
+    ? [40, 40]
+    : [Math.round((c.scrollLeft + 60) / 10) * 10 - minX, Math.max(20, Math.round((c.scrollTop + 60) / 10) * 10) - minY];
+  for (const [id, raw] of Object.entries(clip.nodes)) {
+    const n = structuredClone(raw);
+    for (const [p] of nodePorts(n)) { const t = getPort(n, p); setPort(n, p, t && map[t] ? map[t] : null); }
+    flow.nodes[map[id]] = flowFromServer({ nodes: { x: n } }).nodes.x;
+    const [x, y] = clip.layout[id] || [minX, minY];
+    flow.layout[map[id]] = [x + dx, y + dy];
+  }
+  wf.picked = new Set(Object.values(map));
+  wf.sel = Object.values(map)[0];
+  setDirty(true);
+  render();
+  const k = Object.keys(map).length;
+  toast(`${k} nœud${k > 1 ? "s" : ""} collé${k > 1 ? "s" : ""} dans « ${flowLabel(flow, wf.cur)} ». Reliez-les au reste du workflow.`);
+}
+
+document.addEventListener("copy", (e) => {
+  if (wf.tab !== "flows" || typing(e.target) || String(getSelection())) return;
+  const clip = copyNodes();
+  if (!clip) return;
+  e.clipboardData.setData("text/plain", JSON.stringify(clip, null, 2));
+  e.preventDefault();
+  const k = Object.keys(clip.nodes).length;
+  toast(`${k} nœud${k > 1 ? "s" : ""} copié${k > 1 ? "s" : ""} : Ctrl+V dans un workflow pour coller.`);
+});
+document.addEventListener("paste", (e) => {
+  if (wf.tab !== "flows" || typing(e.target) || !curFlow()) return;
+  let clip;
+  try { clip = JSON.parse(e.clipboardData.getData("text/plain")); } catch { return; }
+  const nodes = clip?.[CLIP_KEY] && clip.nodes && typeof clip.nodes === "object" ? Object.values(clip.nodes) : [];
+  if (!nodes.length || nodes.some((n) => !NODE_TYPES[n?.type]) || typeof clip.layout !== "object") return;
+  e.preventDefault();
+  pasteNodes(clip);
+});
+// A click on empty canvas clears the selection.
+$("#wf-canvas").addEventListener("click", (e) => {
+  if (["wf-canvas", "wf-world", "wf-nodes"].includes(e.target.id) && wf.picked.size) { setSel(null); renderFlows(); }
+});
+
 // ---- Workflow files: export to .toml, import from one (the server converts and checks).
 const slug = (t) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "workflow";
 
@@ -1634,7 +1737,7 @@ async function importFlows(file) {
       state.table.flow.push(f);
     }
     wf.cur = first;
-    wf.sel = null;
+    setSel(null);
     setDirty(true);
     showTab("flows");
     render();
@@ -1658,7 +1761,7 @@ $("#wf-del").onclick = () => {
   const f = curFlow();
   if (!confirm(`Supprimer le workflow « ${flowLabel(f, wf.cur)} » ?`)) return;
   state.table.flow.splice(wf.cur, 1);
-  wf.sel = null;
+  setSel(null);
   setDirty(true);
   render();
 };

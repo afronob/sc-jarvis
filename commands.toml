@@ -205,7 +205,7 @@ echec = [280.0, 180.0]
 ok = [280.0, 40.0]
 
 [[flow]]
-name = "mode quantique"
+name = "Quantum Mode"
 phrases = ["mode quantique", "quantique"]
 start = "si1"
 
@@ -284,3 +284,168 @@ outcome = "failed"
 action2 = [30.0, 120.0]
 reponse1 = [280.0, 40.0]
 reponse2 = [270.0, 290.0]
+
+[[flow]]
+name = "Fight Mode"
+phrases = ["mode combat"]
+start = "si1"
+
+[flow.nodes.action1]
+type = "action"
+action = "v_master_mode_set_scm"
+ok = "attente1"
+failed = "reponse2"
+
+[flow.nodes.action2]
+type = "action"
+action = "v_set_guns_mode"
+ok = "reponse1"
+failed = "reponse2"
+
+[flow.nodes.action3]
+type = "action"
+action = "v_set_guns_mode"
+ok = "reponse1"
+
+[flow.nodes.attente1]
+type = "wait_state"
+timeout_ms = 10000
+ok = "action3"
+timeout = "reponse2"
+
+[flow.nodes.attente1.when]
+master_mode = "scm"
+
+[flow.nodes.reponse1]
+type = "reply"
+outcome = "ok"
+
+[flow.nodes.reponse2]
+type = "reply"
+outcome = "failed"
+
+[flow.nodes.si1]
+type = "if"
+then = "action2"
+else = "action1"
+
+[flow.nodes.si1.when]
+master_mode = "scm"
+
+[flow.layout]
+action1 = [380.0, 460.0]
+action2 = [380.0, 270.0]
+action3 = [990.0, 520.0]
+attente1 = [660.0, 560.0]
+reponse1 = [1420.0, 30.0]
+reponse2 = [1430.0, 200.0]
+si1 = [60.0, 260.0]
+
+[[flow]]
+name = "Flight Ready"
+phrases = ["démarre pépette"]
+start = "action1"
+
+[flow.nodes.action1]
+type = "action"
+action = "v_flightready"
+failed = "reponse2"
+
+[flow.nodes.reponse2]
+type = "reply"
+outcome = "failed"
+
+[flow.layout]
+action1 = [40.0, 40.0]
+reponse2 = [280.0, 180.0]
+
+[[flow]]
+name = "Shutdown Ship"
+phrases = ["on coupe tout", "on ferme la boutique"]
+start = "action1"
+
+[flow.nodes.action1]
+type = "action"
+action = "v_power_set_off"
+failed = "reponse2"
+
+[flow.nodes.reponse2]
+type = "reply"
+outcome = "failed"
+
+[flow.layout]
+action1 = [40.0, 50.0]
+reponse2 = [300.0, 200.0]
+
+[[flow]]
+name = "Stealth Mode"
+phrases = ["mode furtif", "passe en furtif"]
+start = "si1"
+
+[flow.nodes.si1]
+type = "if"
+then = "deja"
+else = "bascule1"
+
+[flow.nodes.si1.when]
+master_mode = "stealth"
+
+[flow.nodes.deja]
+type = "reply"
+outcome = "skipped"
+text = ["Le vaisseau est déjà en mode furtif."]
+
+[flow.nodes.bascule1]
+type = "action"
+action = "v_master_mode_cycle"
+ok = "attente1"
+failed = "echec"
+
+[flow.nodes.attente1]
+type = "wait_state"
+timeout_ms = 4000
+ok = "ok"
+timeout = "bascule2"
+
+[flow.nodes.attente1.when]
+master_mode = "stealth"
+
+[flow.nodes.bascule2]
+type = "action"
+action = "v_master_mode_cycle"
+ok = "attente2"
+failed = "echec"
+
+[flow.nodes.attente2]
+type = "wait_state"
+timeout_ms = 4000
+ok = "ok"
+timeout = "introuvable"
+
+[flow.nodes.attente2.when]
+master_mode = "stealth"
+
+[flow.nodes.ok]
+type = "reply"
+outcome = "ok"
+text = ["Mode furtif activé.", "On passe en silencieux."]
+
+[flow.nodes.introuvable]
+type = "reply"
+outcome = "failed"
+text = ["Je n'arrive pas à passer en furtif, {reason}."]
+
+[flow.nodes.echec]
+type = "reply"
+outcome = "failed"
+
+[flow.layout]
+si1 = [40.0, 120.0]
+deja = [290.0, 300.0]
+bascule1 = [290.0, 100.0]
+attente1 = [530.0, 100.0]
+bascule2 = [770.0, 220.0]
+attente2 = [1010.0, 220.0]
+ok = [1250.0, 60.0]
+introuvable = [1250.0, 300.0]
+echec = [770.0, 420.0]

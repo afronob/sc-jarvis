@@ -30,6 +30,7 @@ const MOCK_ACTIONS: &[(&str, &str)] = &[
     ("v_toggle_landing_system", "spaceship_movement"),
     ("v_master_mode_set_nav", "spaceship_movement"),
     ("v_master_mode_set_scm", "spaceship_movement"),
+    ("v_master_mode_cycle", "spaceship_movement"),
     ("v_invoke_ping", "spaceship_radar"),
     ("v_power_toggle_shields", "spaceship_power"),
     ("v_set_quantum_mode", "seat_general"),

@@ -26,6 +26,7 @@
       linear-gradient(var(--tick), var(--tick)) bottom right / 1px 14px no-repeat;
   }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   html { background: var(--bg); }
   body {
     margin: 0; font: 14px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; color: var(--ink); min-height: 100vh;
@@ -235,6 +236,15 @@
   .pass-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0; }
   .pass-form input { flex: 1; min-width: 220px; max-width: 420px; }
   #pass-state.ok { color: var(--ok); } #pass-state.warn { color: var(--warn); }
+  .comp-list { display: grid; gap: 6px; }
+  .comp { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding: 8px 12px; border: 1px solid var(--line); border-left: 2px solid var(--warn); background: #060c12b3; }
+  .comp.ok { border-left-color: var(--ok); }
+  .comp-main { flex: 1; min-width: 240px; display: flex; flex-direction: column; }
+  .comp-main .hint { margin: 0; }
+  .comp-state { display: flex; align-items: center; gap: 10px; }
+  .comp-state .msg { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bar { width: 160px; height: 6px; background: var(--line); }
+  .bar i { display: block; height: 100%; background: var(--accent); box-shadow: 0 0 8px var(--accent); transition: width .4s; }
   .legacy {
     display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; margin: 0 0 14px; padding: 10px 14px;
     border: 1px solid #ffb64855; border-left: 2px solid var(--warn); background: var(--warn-bg); color: #ffd9a3; font-size: 13px;
@@ -343,6 +353,7 @@
 <main>
   <div>
     <div class="panel">
+      <div id="comp-banner" class="legacy" hidden></div>
       <div class="tabs" role="tablist">
         <button role="tab" id="tab-btn-list" aria-selected="true">Workflows</button>
         <button role="tab" id="tab-btn-flows" aria-selected="false">Éditeur</button>
@@ -371,6 +382,11 @@
         <div id="fl-empty" class="empty" hidden></div>
       </div>
       <div id="tab-settings" hidden>
+        <section class="settings">
+          <h2>Composants vocaux</h2>
+          <p class="hint">Téléchargés depuis leurs sources officielles (alphacephei, GitHub, Hugging Face), chacun sous sa propre licence.</p>
+          <div id="comp-list" class="comp-list"></div>
+        </section>
         <section class="settings">
           <h2>Connexion au jeu <span id="pass-state" class="hint"></span></h2>
           <p class="hint">La passphrase de la télémétrie du jeu (Options &gt; Comms, FOIP, VR &amp; Head Tracking). Elle est enregistrée dans le fichier .env du projet, ignoré par git, et n'est jamais réaffichée ici.</p>
@@ -884,7 +900,7 @@ function renderActions() {
   const box = $("#actions");
   box.replaceChildren();
   if (!state.actions.length) {
-    box.innerHTML = `<div class="empty">Aucune liste d'actions. Lancez <code>list-actions --json actions.json</code>, ou démarrez avec <code>--mock</code> / <code>--live</code>.</div>`;
+    box.innerHTML = `<div class="empty">Aucune liste d'actions. Renseignez la passphrase (Réglages &gt; Connexion au jeu), lancez le jeu, puis relancez l'application : la liste est lue dans le jeu et gardée pour la suite.</div>`;
     return;
   }
   let cat = null;
@@ -2194,6 +2210,70 @@ function renderJarvis() {
     ? `${MODE_LABEL[s.launch.mode]}, ${INPUT_LABEL[s.launch.input]} · pid ${s.pid} · depuis ${new Date(s.started).toLocaleTimeString("fr-FR")}`
     : "arrêté";
 }
+
+// ---- Speech components (Vosk model, Piper, voices), downloaded on demand.
+const comps = { list: [], timer: null };
+const fmtMB = (b) => `${Math.round(b / 1048576)} Mo`;
+
+async function loadComponents() {
+  try { comps.list = await api("GET", "/api/components"); } catch { return; }
+  renderComponents();
+  const busy = comps.list.some((c) => c.installing);
+  clearTimeout(comps.timer);
+  if (busy) comps.timer = setTimeout(loadComponents, 800);
+}
+
+async function installComponents(ids) {
+  for (const id of ids) {
+    try { await api("POST", `/api/components/${encodeURIComponent(id)}/install`); }
+    catch (e) { toast(e.message, true); }
+  }
+  loadComponents();
+}
+
+function renderComponents() {
+  const list = $("#comp-list");
+  list.replaceChildren(...comps.list.map((c) => {
+    const row = document.createElement("div");
+    row.className = "comp" + (c.installed ? " ok" : "");
+    row.innerHTML = `<div class="comp-main"><b></b><span class="hint"></span></div><div class="comp-state"></div>`;
+    row.querySelector("b").textContent = c.label;
+    row.querySelector(".hint").textContent = `${fmtMB(c.size)} · licence ${c.license}${c.essential ? " · essentiel" : ""}`;
+    const st = row.querySelector(".comp-state");
+    if (c.installed) st.innerHTML = `<span class="st ok">Installé</span>`;
+    else if (c.installing) {
+      const pct = Math.min(99, Math.round((100 * c.received) / c.size));
+      st.innerHTML = `<div class="bar"><i></i></div><span class="hint"></span>`;
+      st.querySelector("i").style.width = pct + "%";
+      st.querySelector(".hint").textContent = `${fmtMB(c.received)} / ~${fmtMB(c.size)}`;
+    } else {
+      const b = Object.assign(document.createElement("button"), { textContent: "Installer" });
+      b.onclick = () => installComponents([c.id]);
+      if (c.error) st.append(Object.assign(document.createElement("span"), { className: "msg err", textContent: c.error, title: c.error }));
+      st.append(b);
+    }
+    return row;
+  }));
+
+  // Banner: something essential is missing (no model, no Piper, or no voice at all).
+  const banner = $("#comp-banner");
+  const voice = comps.list.some((c) => c.id.startsWith("voice-") && c.installed);
+  const missing = comps.list.filter((c) => c.essential && !c.installed && !(c.id.startsWith("voice-") && voice));
+  banner.hidden = !missing.length;
+  if (!missing.length) return;
+  const busy = missing.some((c) => c.installing);
+  const size = missing.reduce((n, c) => n + c.size, 0);
+  const text = Object.assign(document.createElement("span"), {
+    textContent: busy ? "Installation des composants vocaux en cours…" :
+      `Composants vocaux manquants : ${missing.map((c) => c.label.split(" : ").pop()).join(", ")}. Jarvis en a besoin pour écouter et parler.`,
+  });
+  const go = Object.assign(document.createElement("button"), { className: "primary", textContent: `Installer (~${fmtMB(size)})`, disabled: busy });
+  go.onclick = () => installComponents(missing.map((c) => c.id));
+  const more = Object.assign(document.createElement("button"), { textContent: "Détails" });
+  more.onclick = () => showTab("settings");
+  banner.replaceChildren(text, go, more);
+}
+loadComponents();
 
 /** Réglages > Connexion au jeu: only whether a passphrase is set, and where. */
 function renderPassState(s) {

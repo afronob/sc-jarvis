@@ -1,0 +1,45 @@
+# Builds the Windows installers (NSIS .exe and .msi) and publishes them as a GitHub release
+# when a version tag is pushed: git tag v0.2.0 && git push origin v0.2.0
+# The tag must match the version in app/Cargo.toml.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tag matches the app version
+        shell: pwsh
+        run: |
+          $version = (Select-String -Path app/Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          if ("v$version" -ne "${{ github.ref_name }}") { throw "tag ${{ github.ref_name }} != app/Cargo.toml version $version" }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: arduino/setup-protoc@v3
+        with:
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: Swatinem/rust-cache@v2
+      - name: libvosk
+        run: ./scripts/fetch-deps.ps1 -LibOnly
+      - name: jarvis (release)
+        run: cargo build --release -p sc-jarvis --bin jarvis
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          projectPath: app
+          tauriScript: npx --yes @tauri-apps/cli@2
+          tagName: ${{ github.ref_name }}
+          releaseName: SC Jarvis ${{ github.ref_name }}
+          releaseBody: |
+            Installeur Windows de SC Jarvis. Au premier lancement, Réglages > Composants vocaux
+            télécharge le modèle de reconnaissance, Piper et une voix depuis leurs sources officielles.
+            Projet de fan non officiel, non affilié à Cloud Imperium Games.
+          releaseDraft: false
+          prerelease: false

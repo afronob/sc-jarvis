@@ -1,6 +1,8 @@
 //! Shared helpers for sc-jarvis: connection setup, passphrase input and the mock game.
 
+pub mod admin_server;
 pub mod commands;
+pub mod components;
 pub mod flow;
 pub mod game;
 pub mod journal;
@@ -92,6 +94,17 @@ fn env_file_value(text: &str, key: &str) -> Option<String> {
             .unwrap_or(v);
         Some(v.to_owned()).filter(|v| !v.is_empty())
     })
+}
+
+/// Windows: start a console child (jarvis, Piper, PowerShell) without opening a console
+/// window, which the desktop app (a GUI process) would otherwise get for each of them.
+pub(crate) fn no_window(cmd: &mut std::process::Command) -> &mut std::process::Command {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    cmd
 }
 
 /// Where the passphrase comes from: `"environment"` (wins), `"file"` (`.env`) or `None`.

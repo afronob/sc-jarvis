@@ -123,6 +123,8 @@ impl Supervisor {
         }
 
         let mut cmd = Command::new(&self.binary);
+        #[cfg(windows)]
+        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW: the desktop app has no console
         cmd.arg("--config").arg(&self.config).arg("--log").arg(&self.log);
         match launch.mode {
             Mode::Mock => {

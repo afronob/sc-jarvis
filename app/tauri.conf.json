@@ -1,0 +1,36 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "SC Jarvis",
+  "mainBinaryName": "sc-jarvis",
+  "identifier": "com.afronob.sc-jarvis",
+  "build": {
+    "frontendDist": "dist",
+    "beforeBuildCommand": "cargo build --release -p sc-jarvis --bin jarvis"
+  },
+  "app": {
+    "windows": [],
+    "security": { "csp": null }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis", "msi"],
+    "publisher": "afronob",
+    "category": "Utility",
+    "shortDescription": "Assistant vocal non officiel pour Star Citizen",
+    "copyright": "MIT. Non affilié à Cloud Imperium Games.",
+    "licenseFile": "../LICENSE",
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.ico", "icons/icon.png"],
+    "resources": {
+      "../target/release/jarvis.exe": "jarvis.exe",
+      "../target/release/libvosk.dll": "libvosk.dll",
+      "../target/release/libgcc_s_seh-1.dll": "libgcc_s_seh-1.dll",
+      "../target/release/libstdc++-6.dll": "libstdc++-6.dll",
+      "../target/release/libwinpthread-1.dll": "libwinpthread-1.dll",
+      "../THIRD-PARTY-NOTICES.md": "THIRD-PARTY-NOTICES.md"
+    },
+    "windows": {
+      "webviewInstallMode": { "type": "downloadBootstrapper" },
+      "nsis": { "installMode": "currentUser", "languages": ["French", "English"] }
+    }
+  }
+}

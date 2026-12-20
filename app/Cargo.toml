@@ -1,0 +1,20 @@
+[package]
+name = "sc-jarvis-app"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.88"
+publish = false
+description = "SC Jarvis desktop app: the admin page in its own window, jarvis started from it."
+
+[[bin]]
+name = "sc-jarvis"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+sc-jarvis = { path = ".." }
+tauri = { version = "2", features = [] }
+tokio = { version = "1", features = ["sync"] }
+anyhow = "1"

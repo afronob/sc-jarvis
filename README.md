@@ -8,6 +8,23 @@ offline French speech recognition with [Vosk](https://alphacephei.com/vosk/).
 Say a phrase from `commands.toml`, and the game runs the matching action via
 `TriggerGameAction`. The grammar is closed: speech that isn't a command is ignored.
 
+## Desktop app (Windows)
+
+Download the installer from the [Releases](https://github.com/afronob/sc-jarvis/releases)
+page and run it. On first launch, **Réglages > Composants vocaux** downloads the Vosk
+model, Piper and a voice from their official sources (about 125 MB); enter the game
+passphrase in **Réglages > Connexion au jeu**. Data lives in `%APPDATA%\sc-jarvis`.
+
+Build it yourself (after the prerequisites below and `scripts\fetch-deps.ps1 -LibOnly`):
+
+```
+cargo install tauri-cli --version "^2" --locked
+cd app && cargo tauri build      # installers in target/release/bundle/
+```
+
+Releases are built by GitHub Actions when a tag `v<version>` is pushed; the version must
+match `app/Cargo.toml`.
+
 ## Prerequisites
 
 - Rust 1.88 or later, and `protoc` (the SDK build runs it).
@@ -153,6 +170,9 @@ The action ids in `commands.toml` are the mock's placeholders. Replace them with
 from `list-actions`.
 
 ## License
+
+sc-jarvis is released under the [MIT license](LICENSE). Third-party components keep their
+own licenses: see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 The SDK crates are under the Star Citizen Developer Terms and Licence: free,
 non-commercial use only. Every action must be started deliberately by the player

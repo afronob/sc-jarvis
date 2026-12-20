@@ -162,7 +162,7 @@ pub fn system_voices() -> Vec<String> {
     let script = "Add-Type -AssemblyName System.Speech; \
         (New-Object System.Speech.Synthesis.SpeechSynthesizer).GetInstalledVoices() | \
         ForEach-Object { $_.VoiceInfo.Name + '|' + $_.VoiceInfo.Culture.Name }";
-    let Ok(out) = Command::new("powershell").args(["-NoProfile", "-NonInteractive", "-Command", script]).output() else {
+    let Ok(out) = crate::no_window(Command::new("powershell").args(["-NoProfile", "-NonInteractive", "-Command", script])).output() else {
         return Vec::new();
     };
     String::from_utf8_lossy(&out.stdout)
@@ -289,6 +289,7 @@ impl Piper {
         let dir = std::env::temp_dir().join(format!("jarvis-piper-{}", std::process::id()));
         std::fs::create_dir_all(&dir)?;
         let mut cmd = Command::new(&binary);
+        crate::no_window(&mut cmd);
         cmd.arg("--model").arg(&model).arg("--output_dir").arg(&dir).arg("--length_scale").arg(format!("{:.3}", 1.0 / s.speed));
         if let Some(id) = speaker {
             cmd.arg("--speaker").arg(id.to_string());
@@ -348,7 +349,7 @@ fn say_system(text: &str, s: &SpeechSettings) -> Result<()> {
             $s.Volume = [int]$env:JARVIS_VOLUME; $s.Rate = [int]$env:JARVIS_RATE; \
             $s.Speak($env:JARVIS_TEXT)";
         let voice = s.system_voice.split(" (").next().unwrap_or("").trim();
-        let status = Command::new("powershell")
+        let status = crate::no_window(&mut Command::new("powershell"))
             .args(["-NoProfile", "-NonInteractive", "-Command", script])
             .env("JARVIS_TEXT", text)
             .env("JARVIS_VOICE", voice)

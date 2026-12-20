@@ -6,3 +6,4 @@ jarvis-log.jsonl
 *.toml.tmp
 /actions.json
 *.json.tmp
+/app/gen

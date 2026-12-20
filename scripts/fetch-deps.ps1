@@ -2,7 +2,8 @@
 # voices (Jarvis's speech) into third_party\.
 #   scripts\fetch-deps.ps1                          default voice: fr_FR-tom-medium
 #   scripts\fetch-deps.ps1 -Voices tom,siwis,upmc   more voices (male, female, two speakers)
-param([string[]]$Voices = @("tom"))
+#   scripts\fetch-deps.ps1 -LibOnly                 libvosk only: enough to build (CI, app)
+param([string[]]$Voices = @("tom"), [switch]$LibOnly)
 $ErrorActionPreference = "Stop"
 Set-Location (Join-Path $PSScriptRoot "..")
 
@@ -17,6 +18,7 @@ if (-not (Test-Path "third_party\vosk-lib\vosk-win64-$vosk")) {
     Invoke-WebRequest "https://github.com/alphacep/vosk-api/releases/download/v$vosk/vosk-win64-$vosk.zip" -OutFile $zip
     Expand-Archive $zip third_party\vosk-lib -Force; Remove-Item $zip
 }
+if ($LibOnly) { "third_party\vosk-lib ready"; exit 0 }
 if (-not (Test-Path "third_party\models\$model")) {
     $zip = Join-Path $env:TEMP "vosk-model.zip"
     Invoke-WebRequest "https://alphacephei.com/vosk/models/$model.zip" -OutFile $zip

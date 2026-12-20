@@ -6,6 +6,9 @@ rust-version = "1.88"
 publish = false
 description = "Unofficial voice-command companion for Star Citizen, built on the Star Citizen SDK telemetry service."
 
+[workspace]
+members = [".", "app"]
+
 [dependencies]
 # Star Citizen SDK, pinned to the tag of the game version. Keep all SDK crates on the same tag.
 sc-telemetry-client = { git = "https://github.com/cig-oss/starcitizen-sdk", tag = "sc-5.0.4" }

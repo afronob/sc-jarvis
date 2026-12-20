@@ -492,6 +492,17 @@
         </section>
         <section class="settings">
           <h2>Reconnaissance vocale</h2>
+          <label class="inline">Micro
+            <select id="mic" style="min-width:280px"></select>
+          </label>
+          <div class="hint">Par défaut, l'entrée audio choisie dans Windows. Un micro débranché est remplacé par celui de Windows.</div>
+          <div class="pass-form">
+            <span>Push-to-talk</span>
+            <b id="ptt-label">—</b>
+            <button id="ptt-set" type="button">Définir…</button>
+            <button id="ptt-clear" type="button" hidden>Retirer</button>
+          </div>
+          <div class="hint" id="ptt-hint">Sans push-to-talk, Jarvis écoute en permanence. Avec, il n'écoute que pendant l'appui : touche du clavier, bouton de souris (sauf le clic gauche) ou bouton de joystick / HOTAS. Lu même quand le jeu a le focus.</div>
           <label class="inline">Confiance minimale
             <input id="conf" type="number" min="0" max="1" step="0.05" style="width:80px">
           </label>
@@ -863,6 +874,7 @@ function fromServer(t) {
     min_confidence: t.min_confidence,
     replies: t.replies || {},
     speech: t.speech || {},
+    voice: t.voice || {},
     command: t.command.map((c) => ({ ...c, when: normWhen(c.when), replies: c.replies || {}, _id: ++uid })),
     flow: (t.flow || []).map(flowFromServer),
   };
@@ -897,6 +909,7 @@ function problems(c, actions, uses) {
 
 function render() {
   $("#conf").value = state.table.min_confidence;
+  renderVoiceInput();
   $("#default-replies").replaceChildren(...repliesEditor(state.table.replies, {
     ok: L("C'est fait.\nBien reçu.\nExécuté.", "Done.\nCopy that.\nExecuted."),
     skipped: L("Inutile, {reason}.\nJe ne fais rien : {reason}.", "No need, {reason}.\nNothing to do: {reason}."),
@@ -2347,6 +2360,7 @@ async function save() {
     min_confidence: Number(state.table.min_confidence),
     replies: state.table.replies,
     speech: state.table.speech,
+    voice: state.table.voice,
     command: state.table.command.map(({ action, phrases, hold_ms, when, replies }) => {
       const c = { action, phrases, when, replies };
       if (hold_ms) c.hold_ms = hold_ms;
@@ -2374,6 +2388,51 @@ $("#add").onclick = () => addCommand();
 $("#filter").oninput = render;
 $("#act-filter").oninput = renderActions;
 $("#phrase").oninput = renderPhraseTest;
+// ---- Microphone and push-to-talk ([voice]); applied when jarvis (re)starts.
+const mic = { list: null };
+async function loadInputs() {
+  try { mic.list = await api("GET", "/api/inputs"); } catch { mic.list = { default: null, devices: [] }; }
+  renderVoiceInput();
+}
+function renderVoiceInput() {
+  const v = state.table?.voice;
+  if (!v) return;
+  const sel = $("#mic");
+  const def = mic.list?.default;
+  const opts = [new Option(L("Par défaut de Windows", "Windows default") + (def ? ` (${def})` : ""), "")];
+  const names = [...(mic.list?.devices || [])];
+  if (v.input_device && !names.includes(v.input_device)) names.push(v.input_device);
+  for (const n of names) opts.push(new Option(n + (v.input_device === n && !mic.list?.devices.includes(n) ? L(" — débranché", " — unplugged") : ""), n));
+  sel.replaceChildren(...opts);
+  sel.value = v.input_device || "";
+  const p = v.push_to_talk;
+  $("#ptt-label").textContent = p ? (p.label || `${p.device} ${p.code}`) : L("aucun (écoute permanente)", "none (always listening)");
+  $("#ptt-clear").hidden = !p;
+}
+$("#mic").onchange = () => {
+  const v = $("#mic").value;
+  if (v) state.table.voice.input_device = v; else delete state.table.voice.input_device;
+  setDirty(true);
+};
+$("#ptt-set").onclick = async () => {
+  const btn = $("#ptt-set");
+  btn.disabled = true;
+  btn.textContent = L("Appuyez sur la touche ou le bouton… (Échap : annuler)", "Press the key or button… (Esc: cancel)");
+  try {
+    const p = await api("POST", "/api/ptt/capture");
+    if (p) {
+      state.table.voice.push_to_talk = p;
+      setDirty(true);
+      toast(L(`Push-to-talk : ${p.label}. Enregistrez puis redémarrez Jarvis.`, `Push-to-talk: ${p.label}. Save, then restart Jarvis.`));
+    } else toast(L("Aucune touche reçue.", "No key received."));
+  } catch (e) { toast(e.message, true); }
+  btn.disabled = false;
+  btn.textContent = L("Définir…", "Set…");
+  renderVoiceInput();
+};
+$("#ptt-clear").onclick = () => { delete state.table.voice.push_to_talk; setDirty(true); renderVoiceInput(); };
+loadInputs();
+
 $("#conf").onchange = () => {
   const v = parseFloat($("#conf").value);
   if (v >= 0 && v <= 1) { state.table.min_confidence = v; setDirty(true); } else $("#conf").value = state.table.min_confidence;
@@ -3046,6 +3105,9 @@ const EN = {
   "hors ligne (actions.json)": "offline (actions.json)", "jeu connecté": "game connected", "Workflow": "Workflow",
   "Langue · Language": "Language · Langue",
   "Rechercher une mise à jour": "Check for an update",
+  "Micro": "Microphone", "Définir…": "Set…", "Retirer": "Remove",
+  "Par défaut, l'entrée audio choisie dans Windows. Un micro débranché est remplacé par celui de Windows.": "By default, the audio input chosen in Windows. An unplugged microphone falls back to the Windows one.",
+  "Sans push-to-talk, Jarvis écoute en permanence. Avec, il n'écoute que pendant l'appui : touche du clavier, bouton de souris (sauf le clic gauche) ou bouton de joystick / HOTAS. Lu même quand le jeu a le focus.": "Without push-to-talk, Jarvis always listens. With it, Jarvis listens only while it is held: a keyboard key, a mouse button (not the left click) or a joystick / HOTAS button. Read even while the game has the focus.",
   "Action du jeu": "Game action", "Maintien (ms)": "Hold (ms)", "Durée (ms)": "Duration (ms)", "Délai maximal (ms)": "Maximum wait (ms)",
   "Issue (journal et réglages de la voix)": "Outcome (log and voice settings)", "Texte, une ligne par variante": "Text, one line per variant",
   "Domaine public": "Public domain", "Condition": "Condition",

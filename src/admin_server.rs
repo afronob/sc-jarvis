@@ -236,6 +236,8 @@ pub async fn serve(args: Args, ready: Option<tokio::sync::oneshot::Sender<std::n
         .route("/api/trigger", post(trigger))
         .route("/api/log", get(read_log))
         .route("/api/voices", get(voices))
+        .route("/api/inputs", get(inputs))
+        .route("/api/ptt/capture", post(ptt_capture))
         .route("/api/speak", post(speak))
         .route("/api/jarvis", get(jarvis_status))
         .route("/api/jarvis/start", post(jarvis_start))
@@ -767,6 +769,25 @@ async fn jarvis_say(State(app): State<Arc<App>>, Json(body): Json<SayBody>) -> R
 async fn jarvis_restart(State(app): State<Arc<App>>) -> Result<Json<Status>, ApiError> {
     app.jarvis.restart().await.map(Json).map_err(bad)
 }
+/// Microphones for Settings: the Windows default and the others.
+async fn inputs() -> Result<Json<crate::voice::Inputs>, ApiError> {
+    tokio::task::spawn_blocking(crate::voice::inputs)
+        .await
+        .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+        .map(Json)
+        .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")))
+}
+
+/// Waits up to 10 s for the key, mouse button or joystick button to use as push-to-talk.
+/// `null` when Escape is pressed or nothing comes.
+async fn ptt_capture() -> Result<Json<Option<crate::ptt::PushToTalk>>, ApiError> {
+    tokio::task::spawn_blocking(|| crate::ptt::capture(Duration::from_secs(10)))
+        .await
+        .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+        .map(Json)
+        .map_err(|e| ApiError(StatusCode::BAD_REQUEST, format!("{e:#}")))
+}
+
 async fn voices() -> Json<serde_json::Value> {
     let system = tokio::task::spawn_blocking(speech::system_voices).await.unwrap_or_default();
     let piper = speech::piper_voices();

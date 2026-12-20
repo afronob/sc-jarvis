@@ -1,6 +1,6 @@
 [package]
 name = "sc-jarvis"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 rust-version = "1.88"
 publish = false
@@ -25,3 +25,7 @@ anyhow = "1.0.105"
 hound = "3.5.1"
 axum = "0.8"
 ruzstd = "0.8"
+
+[target.'cfg(windows)'.dependencies]
+# Push-to-talk: global key state and joystick buttons.
+windows-sys = { version = "0.61", features = ["Win32_UI_Input_KeyboardAndMouse", "Win32_Media_Multimedia"] }

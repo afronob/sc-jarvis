@@ -8,6 +8,15 @@ offline French or English speech recognition with [Vosk](https://alphacephei.com
 Say a phrase from `commands.toml`, and the game runs the matching action via
 `TriggerGameAction`. The grammar is closed: speech that isn't a command is ignored.
 
+![The workflow editor: "quantum mode" switches to NAV if needed, waits for it, then engages the quantum drive](docs/workflow-quantum.png)
+
+*The "Quantum Mode" workflow: if the ship isn't in NAV mode, Jarvis switches to NAV,
+waits until the game reports NAV, then engages the quantum drive and answers.*
+
+Jarvis speaks **English and French** (*Jarvis parle aussi français*): the language
+chosen at first launch sets the speech recognition, Jarvis's voice and replies, the
+game's action names and the whole interface. It can be changed later in Settings.
+
 ## Desktop app (Windows)
 
 Download the installer from the [Releases](https://github.com/afronob/sc-jarvis/releases)

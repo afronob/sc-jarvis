@@ -22,6 +22,9 @@ pub struct CommandTable {
     /// Jarvis's voice.
     #[serde(default)]
     pub speech: SpeechSettings,
+    /// Microphone and push-to-talk.
+    #[serde(default, skip_serializing_if = "crate::voice::VoiceSettings::is_default")]
+    pub voice: crate::voice::VoiceSettings,
     #[serde(rename = "command", default)]
     pub commands: Vec<Command>,
     /// Workflows: several steps per phrase (see [`crate::flow`]).

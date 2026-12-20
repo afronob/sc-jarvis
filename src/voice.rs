@@ -12,6 +12,55 @@ use cpal::{SampleFormat, Stream};
 use tokio::sync::mpsc::UnboundedSender;
 use vosk::{DecodingState, Model, Recognizer};
 
+/// `[voice]` in commands.toml.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct VoiceSettings {
+    /// Microphone name as Windows lists it; unset = the Windows default input.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub input_device: Option<String>,
+    /// Recognition only while this button is held; unset = always listening.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub push_to_talk: Option<crate::ptt::PushToTalk>,
+}
+
+impl VoiceSettings {
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+/// The microphones Windows offers, and which one is its default.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct Inputs {
+    pub default: Option<String>,
+    pub devices: Vec<String>,
+}
+
+fn device_name(d: &cpal::Device) -> Option<String> {
+    d.description().ok().map(|d| d.to_string())
+}
+
+pub fn inputs() -> Result<Inputs> {
+    let host = cpal::default_host();
+    let default = host.default_input_device().as_ref().and_then(device_name);
+    let mut devices: Vec<String> = host.input_devices().context("listing microphones")?.filter_map(|d| device_name(&d)).collect();
+    devices.sort();
+    devices.dedup();
+    Ok(Inputs { default, devices })
+}
+
+/// The chosen microphone, or the Windows default when unset or no longer plugged in.
+fn open_input(name: Option<&str>) -> Result<cpal::Device> {
+    let host = cpal::default_host();
+    if let Some(name) = name {
+        if let Some(d) = host.input_devices()?.find(|d| device_name(d).as_deref() == Some(name)) {
+            return Ok(d);
+        }
+        eprintln!("microphone \"{name}\" not found, using the Windows default");
+    }
+    host.default_input_device().context("no default microphone")
+}
+
 /// One recognised phrase and its average word confidence (0..1).
 #[derive(Debug, Clone)]
 pub struct Utterance {
@@ -24,19 +73,23 @@ pub struct Listener {
     _stream: Stream,
 }
 
-/// Opens the default microphone and starts recognising `grammar` phrases.
+/// Opens the microphone from `settings` and starts recognising `grammar` phrases.
 /// While `mute` is set (Jarvis speaking), audio is dropped and the recogniser restarts after.
+/// With a push-to-talk, only the audio captured while it is held is recognised.
 pub fn listen(
     model_path: &str,
     grammar: Vec<String>,
     out: UnboundedSender<Utterance>,
     mute: Arc<AtomicBool>,
+    settings: &VoiceSettings,
 ) -> Result<Listener> {
     let model = load_model(model_path)?;
 
-    let device = cpal::default_host()
-        .default_input_device()
-        .context("no default microphone")?;
+    let device = open_input(settings.input_device.as_deref())?;
+    let ptt = settings.push_to_talk.clone();
+    if let Some(p) = &ptt {
+        eprintln!("push-to-talk: {}", if p.label.is_empty() { format!("{:?} {}", p.device, p.code) } else { p.label.clone() });
+    }
     let config = device.default_input_config().context("microphone config")?;
     let channels = config.channels() as usize;
     let rate = config.sample_rate();
@@ -50,6 +103,7 @@ pub fn listen(
     std::thread::Builder::new().name("vosk".into()).spawn(move || {
         let _model = model; // the recognizer borrows the model's data
         let mut was_muted = false;
+        let mut was_held = false;
         for chunk in rx {
             if mute.load(Ordering::SeqCst) {
                 was_muted = true;
@@ -59,6 +113,23 @@ pub fn listen(
                 // Forget the half-heard audio from before Jarvis spoke.
                 recognizer.reset();
                 was_muted = false;
+            }
+            if let Some(p) = &ptt {
+                let held = p.is_down();
+                if !held {
+                    if was_held {
+                        // Released: what was said while held is the phrase.
+                        if let Some(u) = to_utterance(recognizer.final_result()) {
+                            if out.send(u).is_err() {
+                                break;
+                            }
+                        }
+                        recognizer.reset();
+                    }
+                    was_held = false;
+                    continue;
+                }
+                was_held = true;
             }
             match recognizer.accept_waveform(&chunk) {
                 Ok(DecodingState::Finalized) => {

@@ -175,7 +175,7 @@ async fn main() -> Result<()> {
         eprintln!("text mode: type a phrase, Ctrl+Z then Enter to quit");
         None
     } else {
-        let listener = voice::listen(&args.model, table.grammar(), tx, speaker.speaking())?;
+        let listener = voice::listen(&args.model, table.grammar(), tx, speaker.speaking(), &table.voice)?;
         eprintln!("listening… Ctrl+C to quit");
         Some(listener)
     };

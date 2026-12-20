@@ -1,6 +1,7 @@
 //! Shared helpers for sc-jarvis: connection setup, passphrase input and the mock game.
 
 pub mod commands;
+pub mod flow;
 pub mod game;
 pub mod journal;
 pub mod speech;

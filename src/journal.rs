@@ -20,7 +20,8 @@ const DEFAULT_OK: &[&str] = &["C'est fait.", "Bien reçu.", "Exécuté."];
 const DEFAULT_SKIPPED: &[&str] = &["Inutile, {reason}.", "Je ne fais rien : {reason}."];
 const DEFAULT_FAILED: &[&str] = &["Impossible : {reason}.", "Échec, {reason}."];
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Outcome {
     Ok,
     Skipped,
@@ -39,16 +40,23 @@ impl Outcome {
 
 /// Picks a reply for `outcome`: the command's own list, else the table's, else a built-in one.
 pub fn reply(table: &CommandTable, command: &Command, outcome: Outcome, phrase: &str, reason: &str) -> String {
-    let pick = |r: &crate::commands::Replies| -> Vec<String> {
-        match outcome {
-            Outcome::Ok => r.ok.clone(),
-            Outcome::Skipped => r.skipped.clone(),
-            Outcome::Failed => r.failed.clone(),
-        }
+    let own = match outcome {
+        Outcome::Ok => &command.replies.ok,
+        Outcome::Skipped => &command.replies.skipped,
+        Outcome::Failed => &command.replies.failed,
     };
-    let mut list = pick(&command.replies);
+    pick_reply(own, table, outcome, phrase, &command.action, reason)
+}
+
+/// Picks one of `own`, else of the table's replies for `outcome`, else a built-in one.
+pub fn pick_reply(own: &[String], table: &CommandTable, outcome: Outcome, phrase: &str, action: &str, reason: &str) -> String {
+    let mut list = own.to_vec();
     if list.is_empty() {
-        list = pick(&table.replies);
+        list = match outcome {
+            Outcome::Ok => table.replies.ok.clone(),
+            Outcome::Skipped => table.replies.skipped.clone(),
+            Outcome::Failed => table.replies.failed.clone(),
+        };
     }
     if list.is_empty() {
         let builtin = match outcome {
@@ -59,11 +67,11 @@ pub fn reply(table: &CommandTable, command: &Command, outcome: Outcome, phrase: 
         list = builtin.iter().map(|s| s.to_string()).collect();
     }
     let template = &list[random_index(list.len())];
-    template.replace("{phrase}", phrase).replace("{action}", &command.action).replace("{reason}", reason)
+    template.replace("{phrase}", phrase).replace("{action}", action).replace("{reason}", reason)
 }
 
 /// Good enough to vary replies; no need for a random crate.
-fn random_index(len: usize) -> usize {
+pub(crate) fn random_index(len: usize) -> usize {
     let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(0);
     (nanos as usize / 1000) % len
 }
@@ -81,7 +89,8 @@ pub fn status_reason(status: &str) -> String {
     }
 }
 
-/// One log line. `kind`: start, info, state, unknown, low, ok, skipped, failed, dry, test.
+/// One log line. `kind`: start, info, state, unknown, low, ok, skipped, failed, dry, test,
+/// step (a workflow action not followed by a reply), say (a workflow's Say node).
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Event {
     pub ts: u64,
@@ -221,7 +230,8 @@ mod tests {
         let c = &table.commands[0];
         assert_eq!(reply(&table, c, Outcome::Ok, "sortir le train", ""), "Train sorti (sortir le train).");
         assert_eq!(reply(&table, c, Outcome::Skipped, "x", "le train est déjà sorti"), "Non : le train est déjà sorti.");
-        assert!(DEFAULT_FAILED.iter().any(|t| t.replace("{reason}", "r") == reply(&table, c, Outcome::Failed, "x", "r")));
+        let failed = reply(&table, c, Outcome::Failed, "x", "r");
+        assert!(DEFAULT_FAILED.iter().any(|t| t.replace("{reason}", "r") == failed));
     }
 
     #[test]

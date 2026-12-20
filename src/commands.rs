@@ -5,6 +5,7 @@ use std::path::Path;
 use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
 
+use crate::flow::Flow;
 use crate::speech::SpeechSettings;
 use crate::state::When;
 
@@ -20,6 +21,9 @@ pub struct CommandTable {
     pub speech: SpeechSettings,
     #[serde(rename = "command", default)]
     pub commands: Vec<Command>,
+    /// Workflows: several steps per phrase (see [`crate::flow`]).
+    #[serde(rename = "flow", default, skip_serializing_if = "Vec::is_empty")]
+    pub flows: Vec<Flow>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -77,6 +81,8 @@ const SAVE_HEADER: &str = "# Voice commands: each phrase the player says maps to
 #   landed, lights (true | false).
 # - `replies` (optional) what Jarvis answers: ok, skipped, failed. Placeholders {phrase},
 #   {action}, {reason}. A command without its own replies uses the top-level [replies].
+# - [[flow]] workflows: phrases, start, and [flow.nodes.<id>] steps of type if, action,
+#   wait, wait_state, say, reply. See src/flow.rs.
 # - [speech] Jarvis's voice: engine auto | piper | system, piper_voice (file name in
 #   third_party/piper-voices), volume 0..1, speed 0.5..2, and say_ok / say_skipped / say_failed.
 
@@ -108,6 +114,7 @@ impl CommandTable {
             command.action = command.action.trim().to_owned();
             command.phrases = command.phrases.iter().map(|p| normalize(p)).filter(|p| !p.is_empty()).collect();
         }
+        self.flows.iter_mut().for_each(Flow::normalize);
         self.check()?;
         Ok(self)
     }
@@ -144,14 +151,27 @@ impl CommandTable {
                 }
             }
         }
+        for flow in &self.flows {
+            flow.check()?;
+            for phrase in &flow.phrases {
+                if !seen.insert(phrase.as_str()) {
+                    bail!("phrase {phrase:?} is used by two commands");
+                }
+            }
+        }
         Ok(())
     }
 
     /// The Vosk grammar: every phrase, plus `[unk]` so other speech is rejected
     /// instead of being forced onto the closest command.
     pub fn grammar(&self) -> Vec<String> {
-        let mut grammar: Vec<String> =
-            self.commands.iter().flat_map(|c| c.phrases.iter().cloned()).collect();
+        let mut grammar: Vec<String> = self
+            .commands
+            .iter()
+            .flat_map(|c| c.phrases.iter())
+            .chain(self.flows.iter().flat_map(|f| f.phrases.iter()))
+            .cloned()
+            .collect();
         grammar.push("[unk]".to_owned());
         grammar
     }
@@ -160,6 +180,11 @@ impl CommandTable {
     pub fn find(&self, text: &str) -> Option<&Command> {
         let text = normalize(text);
         self.commands.iter().find(|c| c.phrases.contains(&text))
+    }
+
+    /// Every command as a workflow, then the workflows: what jarvis runs.
+    pub fn all_flows(&self) -> Vec<Flow> {
+        self.commands.iter().map(Flow::from).chain(self.flows.iter().cloned()).collect()
     }
 }
 

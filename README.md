@@ -83,6 +83,54 @@ the command. Replies per outcome: `ok`, `skipped` (condition not met), `failed` 
 by the game, or not connected); one is picked at random. Placeholders: `{phrase}`,
 `{action}`, `{reason}`. Commands without replies use the top-level `[replies]`.
 
+### Workflows
+
+A `[[flow]]` runs several steps for one phrase: a graph of nodes, each pointing to the
+next through its ports. A port left out ends the run.
+
+```toml
+[[flow]]
+name = "Préparer l'atterrissage"
+phrases = ["préparer l'atterrissage"]
+start = "gear"
+
+[flow.nodes.gear]
+type = "action"
+action = "v_toggle_landing_system"
+ok = "wait_gear"
+failed = "failed"
+
+[flow.nodes.wait_gear]
+type = "wait_state"
+when = { gear = "deployed" }
+timeout_ms = 3000
+ok = "ready"
+timeout = "failed"
+
+[flow.nodes.ready]
+type = "say"
+text = ["Prêt pour l'atterrissage."]
+
+[flow.nodes.failed]
+type = "reply"
+outcome = "failed"
+```
+
+| type | fields | ports |
+|---|---|---|
+| `if` | `when` | `then`, `else` |
+| `action` | `action`, `hold_ms` | `ok`, `failed` |
+| `wait` | `ms` | `next` |
+| `wait_state` | `when`, `timeout_ms` (default 5000) | `ok`, `timeout` |
+| `say` | `text` (one picked at random) | `next` |
+| `reply` | `outcome` (ok, skipped, failed), `text` (else `[replies]`) | `next` |
+
+Waits are capped at 60 s, and a run stops after 100 steps. Each `[[command]]` runs as a
+small workflow (if → action → reply), so both behave the same. Workflows run side by side,
+but the same one never twice at once. With `--dry-run`, actions are logged and count as
+done. An action not followed by a `reply` is logged as a step (`ÉTAPE` in the admin console).
+The admin page keeps workflows when it saves, but doesn't edit them yet.
+
 ### Voice
 
 Jarvis says its replies with Piper (local neural speech), or with the system voice if

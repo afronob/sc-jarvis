@@ -10,19 +10,21 @@
 //!
 //! Every event goes to the log file, which jarvis-admin shows live.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::BufRead;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use anyhow::Result;
 use sc_jarvis::commands::{normalize, trim_unknown, CommandTable};
+use sc_jarvis::flow::{Flow, Runner};
 use sc_jarvis::game::Game;
-use sc_jarvis::journal::{self, Event, Journal, Outcome};
+use sc_jarvis::journal::{self, Event, Journal};
 use sc_jarvis::speech::Speaker;
 use sc_jarvis::voice::{self, Utterance};
 use tokio::sync::mpsc;
+use tokio::task::JoinSet;
 
 const DEFAULT_MODEL: &str = "third_party/models/vosk-model-small-fr-0.22";
 const CONNECT_WAIT: Duration = Duration::from_secs(15);
@@ -74,7 +76,8 @@ fn info(journal: &Journal, text: impl Into<String>) {
 #[tokio::main]
 async fn main() -> Result<()> {
     let args = parse_args()?;
-    let table = CommandTable::load(&args.config)?;
+    let table = Arc::new(CommandTable::load(&args.config)?);
+    let flows: Arc<Vec<Flow>> = Arc::new(table.all_flows());
     let journal = Arc::new(Journal::open(&args.log));
     journal.log(Event::new("start").detail(format!(
         "jarvis démarré ({}{})",
@@ -97,12 +100,11 @@ async fn main() -> Result<()> {
     if allowed.is_empty() {
         info(&journal, "warning: the game lists no action. Is \"Game Telemetry Actions\" set to Yes?");
     } else {
-        for command in &table.commands {
-            match allowed.get(&command.action) {
-                None => info(&journal, format!("warning: {} isn't in the game's action list", command.action)),
-                Some(false) if command.hold_ms.is_some() => {
-                    info(&journal, format!("warning: {} isn't holdable, hold_ms will be refused", command.action))
-                }
+        let used: HashSet<(&str, bool)> = flows.iter().flat_map(|f| f.actions()).collect();
+        for (action, holds) in used {
+            match allowed.get(action) {
+                None => info(&journal, format!("warning: {action} isn't in the game's action list")),
+                Some(false) if holds => info(&journal, format!("warning: {action} isn't holdable, hold_ms will be refused")),
                 _ => {}
             }
         }
@@ -127,10 +129,10 @@ async fn main() -> Result<()> {
 
     let speaker = {
         let journal = journal.clone();
-        Speaker::new(move |text| {
+        Arc::new(Speaker::new(move |text| {
             eprintln!("{text}");
             journal.log(Event::new("info").detail(text));
-        })
+        }))
     };
 
     let (tx, mut rx) = mpsc::unbounded_channel::<Utterance>();
@@ -155,11 +157,30 @@ async fn main() -> Result<()> {
         eprintln!("listening… Ctrl+C to quit");
         Some(listener)
     };
-    let phrases: usize = table.commands.iter().map(|c| c.phrases.len()).sum();
+    let phrases: usize = flows.iter().map(|f| f.phrases.len()).sum();
     info(
         &journal,
-        format!("{} commands, {phrases} phrases{}", table.commands.len(), if args.dry_run { ", dry run" } else { "" }),
+        format!(
+            "{} commands, {} workflows, {phrases} phrases{}",
+            table.commands.len(),
+            table.flows.len(),
+            if args.dry_run { ", dry run" } else { "" }
+        ),
     );
+
+    let runner = Arc::new(Runner {
+        game: Arc::new(game),
+        table: table.clone(),
+        journal: journal.clone(),
+        speak: {
+            let (speaker, settings) = (speaker.clone(), table.speech.clone());
+            Arc::new(move |text: &str| speaker.say(text, &settings))
+        },
+        dry_run: args.dry_run,
+    });
+    // Workflows run side by side; the same one never twice at once.
+    let running: Arc<Mutex<HashSet<usize>>> = Arc::default();
+    let mut tasks = JoinSet::new();
 
     while let Some(u) = rx.recv().await {
         let Some(text) = trim_unknown(&u.text) else {
@@ -173,42 +194,23 @@ async fn main() -> Result<()> {
             journal.log(Event::new("low").phrase(&text).confidence(u.confidence));
             continue;
         }
-        let Some(command) = table.find(&text) else {
+        let Some(index) = flows.iter().position(|f| f.phrases.contains(&text)) else {
             println!("  ? « {text} » matches no command");
             journal.log(Event::new("unknown").phrase(&text).confidence(u.confidence));
             continue;
         };
-
-        let (outcome, reason, status) = if let Err(reason) = command.when.check(&game.current_state()) {
-            (Outcome::Skipped, reason, None)
-        } else if args.dry_run {
-            println!("» « {text} » → {} (dry run)", command.action);
-            journal.log(Event::new("dry").phrase(&text).action(&command.action).confidence(u.confidence));
+        while tasks.try_join_next().is_some() {}
+        if !running.lock().unwrap().insert(index) {
+            info(&journal, format!("« {} » est déjà en cours", flows[index].label()));
             continue;
-        } else {
-            match game.trigger(&command.action, command.hold_ms).await {
-                Ok(status) if status.ends_with("_OK") => (Outcome::Ok, String::new(), Some(status)),
-                Ok(status) => (Outcome::Failed, journal::status_reason(&status), Some(status)),
-                Err(reason) => (Outcome::Failed, reason, None),
-            }
-        };
-
-        let reply = journal::reply(&table, command, outcome, &text, &reason);
-        let status_text = status.as_deref().map(|s| s.trim_start_matches("TRIGGER_GAME_ACTION_STATUS_")).unwrap_or("-");
-        println!("» « {text} » → {} : {status_text}", command.action);
-        println!("  Jarvis : « {reply} »");
-        if table.speech.says(outcome.kind()) {
-            speaker.say(&reply, &table.speech);
         }
-        let mut event = Event::new(outcome.kind()).phrase(&text).action(&command.action).reply(reply).confidence(u.confidence);
-        if !reason.is_empty() {
-            event = event.reason(reason);
-        }
-        if let Some(s) = status {
-            event = event.detail(s);
-        }
-        journal.log(event);
+        let (runner, flows, running, confidence) = (runner.clone(), flows.clone(), running.clone(), u.confidence);
+        tasks.spawn(async move {
+            runner.run(&flows[index], &text, confidence).await;
+            running.lock().unwrap().remove(&index);
+        });
     }
+    while tasks.join_next().await.is_some() {}
     // Input ended (text or WAV): let Jarvis finish speaking.
     speaker.wait_idle(Duration::from_secs(30));
     Ok(())

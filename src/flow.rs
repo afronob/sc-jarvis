@@ -1,0 +1,545 @@
+//! Workflows: a voice phrase starts a graph of steps (conditions, game actions,
+//! waits, speech). Every `[[command]]` of commands.toml is also run as a small
+//! workflow, so one engine runs both.
+//!
+//! ```toml
+//! [[flow]]
+//! name = "Préparer l'atterrissage"
+//! phrases = ["préparer l'atterrissage"]
+//! start = "check"
+//!
+//! [flow.nodes.check]
+//! type = "if"
+//! when = { landed = false }
+//! then = "gear"
+//! else = "landed"
+//!
+//! [flow.nodes.gear]
+//! type = "action"
+//! action = "v_toggle_landing_system"
+//! ok = "wait_gear"
+//! failed = "failed"
+//!
+//! [flow.nodes.wait_gear]
+//! type = "wait_state"
+//! when = { gear = "deployed" }
+//! timeout_ms = 3000
+//! ok = "ready"
+//! timeout = "failed"
+//!
+//! [flow.nodes.ready]
+//! type = "reply"
+//! outcome = "ok"
+//! text = ["Prêt pour l'atterrissage."]
+//! ```
+//!
+//! A port left out ends the run there. `layout` holds node positions for the
+//! admin editor; jarvis ignores it.
+
+use std::collections::BTreeMap;
+use std::sync::Arc;
+use std::time::Duration;
+
+use anyhow::{bail, Result};
+use serde::{Deserialize, Serialize};
+
+use crate::commands::{normalize, Command, CommandTable};
+use crate::game::Game;
+use crate::journal::{self, Event, Journal, Outcome};
+use crate::state::When;
+
+/// Longest wait a node may ask for.
+pub const MAX_WAIT_MS: u32 = 60_000;
+const DEFAULT_TIMEOUT_MS: u32 = 5_000;
+/// Steps a run may take before it is stopped: guards against a loop in the graph.
+pub const MAX_STEPS: usize = 100;
+
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Flow {
+    /// Shown in logs and in the editor; the first phrase when empty.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    pub phrases: Vec<String>,
+    /// Id of the first node.
+    pub start: String,
+    pub nodes: BTreeMap<String, Node>,
+    /// Node positions in the admin editor, `[x, y]`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub layout: BTreeMap<String, [f32; 2]>,
+}
+
+/// One step. The fields holding node ids are its output ports.
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Node {
+    /// Branches on the flight state. `else` receives the reason as `{reason}`.
+    If {
+        when: When,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        then: Option<String>,
+        #[serde(rename = "else", default, skip_serializing_if = "Option::is_none")]
+        otherwise: Option<String>,
+    },
+    /// Triggers a game action.
+    Action {
+        action: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        hold_ms: Option<u32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ok: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        failed: Option<String>,
+    },
+    /// Pauses.
+    Wait {
+        ms: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        next: Option<String>,
+    },
+    /// Waits until the flight state matches, at most `timeout_ms`.
+    WaitState {
+        when: When,
+        #[serde(default = "default_timeout")]
+        timeout_ms: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ok: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        timeout: Option<String>,
+    },
+    /// Says one of `text`, whatever the outcome settings.
+    Say {
+        text: Vec<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        next: Option<String>,
+    },
+    /// Sets the run's outcome and says the reply: one of `text`, else the
+    /// table's `[replies]` for that outcome. Said only if `[speech]` allows it.
+    Reply {
+        outcome: Outcome,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        text: Vec<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        next: Option<String>,
+    },
+}
+
+fn default_timeout() -> u32 {
+    DEFAULT_TIMEOUT_MS
+}
+
+impl Node {
+    /// The output ports: (port name, target).
+    pub fn ports(&self) -> Vec<(&'static str, Option<&str>)> {
+        match self {
+            Node::If { then, otherwise, .. } => vec![("then", then.as_deref()), ("else", otherwise.as_deref())],
+            Node::Action { ok, failed, .. } => vec![("ok", ok.as_deref()), ("failed", failed.as_deref())],
+            Node::Wait { next, .. } | Node::Say { next, .. } | Node::Reply { next, .. } => vec![("next", next.as_deref())],
+            Node::WaitState { ok, timeout, .. } => vec![("ok", ok.as_deref()), ("timeout", timeout.as_deref())],
+        }
+    }
+}
+
+impl From<&Command> for Flow {
+    /// The command as a workflow: [if] → action → reply ok / failed, else reply skipped.
+    fn from(c: &Command) -> Self {
+        let reply = |outcome, text: &Vec<String>| Node::Reply { outcome, text: text.clone(), next: None };
+        let mut nodes = BTreeMap::new();
+        nodes.insert(
+            "action".to_owned(),
+            Node::Action { action: c.action.clone(), hold_ms: c.hold_ms, ok: Some("ok".into()), failed: Some("failed".into()) },
+        );
+        nodes.insert("ok".to_owned(), reply(Outcome::Ok, &c.replies.ok));
+        nodes.insert("failed".to_owned(), reply(Outcome::Failed, &c.replies.failed));
+        let start = if c.when.is_empty() {
+            "action"
+        } else {
+            nodes.insert(
+                "check".to_owned(),
+                Node::If { when: c.when.clone(), then: Some("action".into()), otherwise: Some("skipped".into()) },
+            );
+            nodes.insert("skipped".to_owned(), reply(Outcome::Skipped, &c.replies.skipped));
+            "check"
+        };
+        Flow { name: String::new(), phrases: c.phrases.clone(), start: start.into(), nodes, layout: BTreeMap::new() }
+    }
+}
+
+fn tidy(list: &mut Vec<String>) {
+    list.iter_mut().for_each(|t| *t = t.trim().to_owned());
+    list.retain(|t| !t.is_empty());
+}
+
+impl Flow {
+    /// The name for logs: `name`, else the first phrase.
+    pub fn label(&self) -> &str {
+        if self.name.is_empty() {
+            self.phrases.first().map_or("?", |p| p.as_str())
+        } else {
+            &self.name
+        }
+    }
+
+    /// Normalises phrases and texts, drops layout entries of missing nodes.
+    pub fn normalize(&mut self) {
+        self.name = self.name.trim().to_owned();
+        self.start = self.start.trim().to_owned();
+        self.phrases = self.phrases.iter().map(|p| normalize(p)).filter(|p| !p.is_empty()).collect();
+        for node in self.nodes.values_mut() {
+            match node {
+                Node::Action { action, .. } => *action = action.trim().to_owned(),
+                Node::Say { text, .. } | Node::Reply { text, .. } => tidy(text),
+                _ => {}
+            }
+        }
+        let nodes = &self.nodes;
+        self.layout.retain(|id, _| nodes.contains_key(id));
+    }
+
+    pub fn check(&self) -> Result<()> {
+        let name = self.label();
+        if self.phrases.is_empty() {
+            bail!("workflow {name:?} has no phrase");
+        }
+        if let Some(p) = self.phrases.iter().find(|p| p.contains('"')) {
+            bail!("phrase {p:?} contains a double quote");
+        }
+        if !self.nodes.contains_key(&self.start) {
+            bail!("workflow {name:?}: start node {:?} doesn't exist", self.start);
+        }
+        for (id, node) in &self.nodes {
+            if id.is_empty() || id.chars().any(char::is_whitespace) {
+                bail!("workflow {name:?}: node id {id:?} is empty or has spaces");
+            }
+            for (port, target) in node.ports() {
+                if let Some(target) = target {
+                    if !self.nodes.contains_key(target) {
+                        bail!("workflow {name:?}: node {id}.{port} leads to {target:?}, which doesn't exist");
+                    }
+                }
+            }
+            match node {
+                Node::If { when, .. } if when.is_empty() => bail!("workflow {name:?}: node {id} has no condition"),
+                Node::Action { action, .. } if action.is_empty() => bail!("workflow {name:?}: node {id} has no action"),
+                Node::Wait { ms, .. } if *ms > MAX_WAIT_MS => {
+                    bail!("workflow {name:?}: node {id} waits more than {MAX_WAIT_MS} ms")
+                }
+                Node::WaitState { when, timeout_ms, .. } => {
+                    if when.is_empty() {
+                        bail!("workflow {name:?}: node {id} has no condition");
+                    }
+                    if !(1..=MAX_WAIT_MS).contains(timeout_ms) {
+                        bail!("workflow {name:?}: node {id}: timeout_ms must be between 1 and {MAX_WAIT_MS}");
+                    }
+                }
+                Node::Say { text, .. } if text.is_empty() => bail!("workflow {name:?}: node {id} has no text"),
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
+    /// Every game action the workflow can trigger, with whether it holds.
+    pub fn actions(&self) -> impl Iterator<Item = (&str, bool)> {
+        self.nodes.values().filter_map(|n| match n {
+            Node::Action { action, hold_ms, .. } => Some((action.as_str(), hold_ms.is_some())),
+            _ => None,
+        })
+    }
+}
+
+fn fill(template: &str, phrase: &str, action: &str, reason: &str) -> String {
+    template.replace("{phrase}", phrase).replace("{action}", action).replace("{reason}", reason)
+}
+
+/// What a run did, for tests and callers.
+#[derive(Debug, Default)]
+pub struct RunReport {
+    /// Set by the last reply node reached; `None` if none was.
+    pub outcome: Option<Outcome>,
+    /// Everything Jarvis said or would have said, in order.
+    pub spoken: Vec<String>,
+    pub steps: usize,
+}
+
+/// Runs workflows against the game.
+pub struct Runner {
+    pub game: Arc<Game>,
+    pub table: Arc<CommandTable>,
+    pub journal: Arc<Journal>,
+    /// Says a text aloud; [`crate::speech::Speaker::say`] in jarvis.
+    pub speak: Arc<dyn Fn(&str) + Send + Sync>,
+    /// Actions are logged, not sent, and count as done.
+    pub dry_run: bool,
+}
+
+impl Runner {
+    pub async fn run(&self, flow: &Flow, phrase: &str, confidence: f32) -> RunReport {
+        let mut report = RunReport::default();
+        let mut reason = String::new();
+        let mut last_action = String::new();
+        let mut last_status: Option<String> = None;
+        let mut current = Some(flow.start.clone());
+
+        while let Some(id) = current.take() {
+            if report.steps == MAX_STEPS {
+                self.info(format!("workflow « {} » arrêté : plus de {MAX_STEPS} étapes", flow.label()));
+                break;
+            }
+            report.steps += 1;
+            let Some(node) = flow.nodes.get(&id) else { break };
+            current = match node {
+                Node::If { when, then, otherwise } => match when.check(&self.game.current_state()) {
+                    Ok(()) => then.clone(),
+                    Err(r) => {
+                        reason = r;
+                        otherwise.clone()
+                    }
+                },
+                Node::Action { action, hold_ms, ok, failed } => {
+                    last_action = action.clone();
+                    let (next, step_ok) = if self.dry_run {
+                        println!("» « {phrase} » → {action} (dry run)");
+                        self.journal.log(Event::new("dry").phrase(phrase).action(action).confidence(confidence));
+                        last_status = None;
+                        (ok, true)
+                    } else {
+                        match self.game.trigger(action, *hold_ms).await {
+                            Ok(status) if status.ends_with("_OK") => {
+                                last_status = Some(status);
+                                (ok, true)
+                            }
+                            Ok(status) => {
+                                reason = journal::status_reason(&status);
+                                last_status = Some(status);
+                                (failed, false)
+                            }
+                            Err(r) => {
+                                reason = r;
+                                last_status = None;
+                                (failed, false)
+                            }
+                        }
+                    };
+                    // A result going straight to a reply is reported by that reply.
+                    let replied = next.as_ref().and_then(|n| flow.nodes.get(n)).is_some_and(|n| matches!(n, Node::Reply { .. }));
+                    if !replied && !self.dry_run {
+                        let mut event = Event::new("step").phrase(phrase).action(action);
+                        if let Some(s) = &last_status {
+                            event = event.detail(s.clone());
+                        }
+                        if !step_ok {
+                            event = event.reason(reason.clone());
+                        }
+                        self.journal.log(event);
+                    }
+                    next.clone()
+                }
+                Node::Wait { ms, next } => {
+                    tokio::time::sleep(Duration::from_millis(u64::from(*ms))).await;
+                    next.clone()
+                }
+                Node::WaitState { when, timeout_ms, ok, timeout } => {
+                    let mut rx = self.game.state();
+                    let wait = async { rx.wait_for(|s| when.check(s).is_ok()).await.is_ok() };
+                    let reached = tokio::time::timeout(Duration::from_millis(u64::from(*timeout_ms)), wait).await;
+                    match reached {
+                        Ok(true) => ok.clone(),
+                        _ => {
+                            reason = when.check(&self.game.current_state()).err().unwrap_or_else(|| "délai dépassé".into());
+                            timeout.clone()
+                        }
+                    }
+                }
+                Node::Say { text, next } => {
+                    let text = fill(&text[journal::random_index(text.len())], phrase, &last_action, &reason);
+                    println!("  Jarvis : « {text} »");
+                    (self.speak)(&text);
+                    self.journal.log(Event::new("say").phrase(phrase).reply(text.clone()));
+                    report.spoken.push(text);
+                    next.clone()
+                }
+                Node::Reply { outcome, text, next } => {
+                    let reply = journal::pick_reply(text, &self.table, *outcome, phrase, &last_action, &reason);
+                    let status_text = last_status.as_deref().map_or("-", |s| s.trim_start_matches("TRIGGER_GAME_ACTION_STATUS_"));
+                    println!("» « {phrase} » → {} : {status_text}", if last_action.is_empty() { "-" } else { &last_action });
+                    println!("  Jarvis : « {reply} »");
+                    if self.table.speech.says(outcome.kind()) {
+                        (self.speak)(&reply);
+                    }
+                    let mut event = Event::new(outcome.kind()).phrase(phrase).reply(reply.clone()).confidence(confidence);
+                    if !last_action.is_empty() {
+                        event = event.action(&last_action);
+                    }
+                    if *outcome != Outcome::Ok && !reason.is_empty() {
+                        event = event.reason(reason.clone());
+                    }
+                    if let Some(s) = &last_status {
+                        event = event.detail(s.clone());
+                    }
+                    self.journal.log(event);
+                    report.outcome = Some(*outcome);
+                    report.spoken.push(reply);
+                    next.clone()
+                }
+            };
+        }
+        report
+    }
+
+    fn info(&self, text: String) {
+        eprintln!("{text}");
+        self.journal.log(Event::new("info").detail(text));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Mutex;
+
+    const MACRO: &str = r#"
+        [[flow]]
+        name = "Préparer l'atterrissage"
+        phrases = ["Préparer  l'atterrissage"]
+        start = "gear"
+
+        [flow.nodes.gear]
+        type = "action"
+        action = "v_toggle_landing_system"
+        ok = "wait_gear"
+        failed = "failed"
+
+        [flow.nodes.wait_gear]
+        type = "wait_state"
+        when = { gear = "deployed" }
+        timeout_ms = 3000
+        ok = "ready"
+        timeout = "failed"
+
+        [flow.nodes.ready]
+        type = "reply"
+        outcome = "ok"
+        text = ["Prêt pour l'atterrissage."]
+
+        [flow.nodes.failed]
+        type = "reply"
+        outcome = "failed"
+        text = ["Échec : {reason}."]
+
+        [flow.layout]
+        gear = [24.0, 174.0]
+        gone = [0.0, 0.0]
+    "#;
+
+    fn table(text: &str) -> CommandTable {
+        toml::from_str::<CommandTable>(text).unwrap().normalized().unwrap()
+    }
+
+    async fn runner(table: CommandTable) -> (Runner, Arc<Mutex<Vec<String>>>, std::path::PathBuf) {
+        static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let n = N.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let log = std::env::temp_dir().join(format!("jarvis-flow-test-{}-{n}.jsonl", std::process::id()));
+        let said = Arc::new(Mutex::new(Vec::new()));
+        let sink = said.clone();
+        let runner = Runner {
+            game: Arc::new(Game::mock().await.unwrap()),
+            table: Arc::new(table),
+            journal: Arc::new(Journal::open(&log)),
+            speak: Arc::new(move |t: &str| sink.lock().unwrap().push(t.to_owned())),
+            dry_run: false,
+        };
+        (runner, said, log)
+    }
+
+    #[test]
+    fn parses_normalizes_and_round_trips() {
+        let t = table(MACRO);
+        let flow = &t.flows[0];
+        assert_eq!(flow.phrases, ["préparer l'atterrissage"]);
+        assert_eq!(flow.layout.keys().collect::<Vec<_>>(), ["gear"]);
+        let text = toml::to_string_pretty(&t).unwrap();
+        let back = table(&text);
+        assert_eq!(back.flows, t.flows);
+    }
+
+    #[test]
+    fn rejects_typos_and_broken_links() {
+        let typo = MACRO.replace("timeout = \"failed\"", "timout = \"failed\"");
+        assert!(toml::from_str::<CommandTable>(&typo).is_err());
+        let broken = MACRO.replace("ok = \"ready\"", "ok = \"nowhere\"");
+        let err = toml::from_str::<CommandTable>(&broken).unwrap().normalized().unwrap_err();
+        assert!(err.to_string().contains("nowhere"), "{err}");
+    }
+
+    #[test]
+    fn phrases_are_unique_across_commands_and_flows() {
+        let text = format!("{MACRO}\n[[command]]\nphrases = [\"préparer l'atterrissage\"]\naction = \"v_invoke_ping\"\n");
+        assert!(toml::from_str::<CommandTable>(&text).unwrap().normalized().is_err());
+    }
+
+    #[tokio::test]
+    async fn command_runs_as_a_flow() {
+        let t = table(
+            r#"
+            [[command]]
+            phrases = ["sortir le train"]
+            action = "v_toggle_landing_system"
+            when = { gear = "retracted" }
+            replies = { ok = ["Train sorti."], skipped = ["Inutile, {reason}."] }
+            "#,
+        );
+        let flow = Flow::from(&t.commands[0]);
+        flow.check().unwrap();
+        let (r, said, log) = runner(t).await;
+        let first = r.run(&flow, "sortir le train", 1.0).await;
+        assert_eq!(first.outcome, Some(Outcome::Ok));
+        assert_eq!(first.spoken, ["Train sorti."]);
+        // The mock gear is now moving: the condition no longer holds.
+        let second = r.run(&flow, "sortir le train", 1.0).await;
+        assert_eq!(second.outcome, Some(Outcome::Skipped));
+        assert_eq!(second.spoken, ["Inutile, le train est en cours de sortie."]);
+        assert_eq!(said.lock().unwrap().len(), 2);
+        let _ = std::fs::remove_file(log);
+    }
+
+    #[tokio::test]
+    async fn waits_for_the_flight_state() {
+        let t = table(MACRO);
+        let flow = t.flows[0].clone();
+        let (r, _, log) = runner(t).await;
+        let report = r.run(&flow, "préparer l'atterrissage", 1.0).await;
+        assert_eq!(report.outcome, Some(Outcome::Ok));
+        assert_eq!(report.spoken, ["Prêt pour l'atterrissage."]);
+        let _ = std::fs::remove_file(log);
+    }
+
+    #[tokio::test]
+    async fn wait_state_times_out_with_a_reason() {
+        let t = table(&MACRO.replace("timeout_ms = 3000", "timeout_ms = 100"));
+        let flow = t.flows[0].clone();
+        let (r, _, log) = runner(t).await;
+        let report = r.run(&flow, "préparer l'atterrissage", 1.0).await;
+        assert_eq!(report.outcome, Some(Outcome::Failed));
+        assert_eq!(report.spoken, ["Échec : le train est en cours de sortie."]);
+        let _ = std::fs::remove_file(log);
+    }
+
+    #[tokio::test]
+    async fn a_loop_is_stopped() {
+        let t = table(
+            r#"
+            [[flow]]
+            phrases = ["boucle"]
+            start = "a"
+            nodes.a = { type = "wait", ms = 0, next = "a" }
+            "#,
+        );
+        let flow = t.flows[0].clone();
+        let (r, _, log) = runner(t).await;
+        let report = r.run(&flow, "boucle", 1.0).await;
+        assert_eq!(report.steps, MAX_STEPS);
+        assert_eq!(report.outcome, None);
+        let _ = std::fs::remove_file(log);
+    }
+}

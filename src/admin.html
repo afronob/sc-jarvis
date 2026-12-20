@@ -339,6 +339,8 @@ function fromServer(t) {
     replies: t.replies || {},
     speech: t.speech || {},
     command: t.command.map((c) => ({ ...c, when: c.when || {}, replies: c.replies || {}, _id: ++uid })),
+    // Workflows are not edited here yet: kept as they are, so a save doesn't drop them.
+    flow: t.flow || [],
   };
 }
 
@@ -708,6 +710,7 @@ async function save() {
       if (hold_ms) c.hold_ms = hold_ms;
       return c;
     }),
+    flow: state.table.flow,
   };
   try {
     const saved = await api("PUT", "/api/config", body);
@@ -747,7 +750,7 @@ window.addEventListener("beforeunload", (e) => { if (state.dirty) e.preventDefau
 // ---- Console: polls the log file that jarvis and this page append to.
 const KIND_LABEL = {
   ok: "OK", failed: "ÉCHEC", skipped: "IGNORÉE", low: "DOUTE", unknown: "?", dry: "À BLANC",
-  state: "ÉTAT", info: "INFO", start: "DÉMARRAGE", test: "TEST",
+  state: "ÉTAT", info: "INFO", start: "DÉMARRAGE", test: "TEST", step: "ÉTAPE", say: "PAROLE",
 };
 const logState = { from: null, paused: false, busy: false };
 
@@ -764,7 +767,7 @@ function logLine(e) {
   const parts = [];
   if (e.phrase) parts.push(`« ${e.phrase} »`);
   if (e.action) parts.push(`→ ${e.action}`);
-  if (e.kind === "test" && e.detail) parts.push(e.detail.replace("TRIGGER_GAME_ACTION_STATUS_", ""));
+  if ((e.kind === "test" || e.kind === "step") && e.detail) parts.push(e.detail.replace("TRIGGER_GAME_ACTION_STATUS_", ""));
   if (e.kind === "low" && e.confidence != null) parts.push(`confiance ${e.confidence.toFixed(2)}`);
   if (e.reason) parts.push(`(${e.reason})`);
   if (!e.phrase && !e.action && e.detail) parts.push(e.detail);

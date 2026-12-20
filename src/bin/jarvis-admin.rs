@@ -219,7 +219,12 @@ async fn save_config(State(app): State<Arc<App>>, Json(table): Json<CommandTable
     let table = table.normalized().map_err(bad)?;
     let _guard = app.save_lock.lock().await;
     table.save(&app.config).map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")))?;
-    let text = format!("{} commandes enregistrées dans {}", table.commands.len(), app.config.display());
+    let text = format!(
+        "{} commandes et {} workflows enregistrés dans {}",
+        table.commands.len(),
+        table.flows.len(),
+        app.config.display()
+    );
     eprintln!("{text}");
     app.journal.log(Event::new("info").detail(format!("{text} (redémarrer jarvis pour appliquer)")));
     Ok(Json(table))

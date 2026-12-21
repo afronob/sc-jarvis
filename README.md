@@ -174,6 +174,12 @@ The admin page's **Workflows** tab edits them on a canvas: drag a node's header 
 to cut the link; the panel on the right edits the selected node and its links. "→ Workflow"
 on a command converts it. Node positions are saved in `[flow.layout]`.
 
+Branches can run at the same time: `[flow.parallel]` maps a node to the nodes that start
+along with it, e.g. `action2 = ["si1"]` checks the power state while the ATC request is sent.
+Each branch follows its own ports; the run ends when every branch has, and the 100-step limit
+counts all of them. In the editor, the **+** under a node adds a node that starts with it
+(or drag it to an existing node); these links are drawn dashed.
+
 ### Language
 
 Jarvis speaks French or English: `lang = "fr"` or `lang = "en"` at the top of

@@ -33,11 +33,16 @@
 //! text = ["Prêt pour l'atterrissage."]
 //! ```
 //!
-//! A port left out ends the run there. `layout` holds node positions for the
-//! admin editor; jarvis ignores it.
+//! A port left out ends the run there. `parallel` starts other branches at the same
+//! time as a node: `parallel = { gear = ["lights"] }` runs `lights` and what follows it
+//! alongside `gear`; the run ends when every branch has. `layout` holds node positions
+//! for the admin editor; jarvis ignores it.
 
 use std::collections::BTreeMap;
-use std::sync::Arc;
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use anyhow::{bail, Result};
@@ -64,6 +69,9 @@ pub struct Flow {
     /// Id of the first node.
     pub start: String,
     pub nodes: BTreeMap<String, Node>,
+    /// Node id -> first nodes of the branches started at the same time as it.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub parallel: BTreeMap<String, Vec<String>>,
     /// Node positions in the admin editor, `[x, y]`.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub layout: BTreeMap<String, [f32; 2]>,
@@ -186,7 +194,7 @@ impl From<&Command> for Flow {
             nodes.insert("skipped".to_owned(), reply(Outcome::Skipped, &c.replies.skipped));
             "check"
         };
-        Flow { name: String::new(), phrases: c.phrases.clone(), start: start.into(), nodes, layout: BTreeMap::new() }
+        Flow { name: String::new(), phrases: c.phrases.clone(), start: start.into(), nodes, parallel: BTreeMap::new(), layout: BTreeMap::new() }
     }
 }
 
@@ -219,6 +227,12 @@ impl Flow {
         }
         let nodes = &self.nodes;
         self.layout.retain(|id, _| nodes.contains_key(id));
+        for targets in self.parallel.values_mut() {
+            targets.iter_mut().for_each(|t| *t = t.trim().to_owned());
+            targets.retain(|t| !t.is_empty());
+            targets.dedup();
+        }
+        self.parallel.retain(|id, targets| nodes.contains_key(id) && !targets.is_empty());
     }
 
     pub fn check(&self) -> Result<()> {
@@ -231,6 +245,13 @@ impl Flow {
         }
         if !self.nodes.contains_key(&self.start) {
             bail!("workflow {name:?}: start node {:?} doesn't exist", self.start);
+        }
+        for (id, targets) in &self.parallel {
+            for target in targets {
+                if target == id || !self.nodes.contains_key(target) {
+                    bail!("workflow {name:?}: node {id} starts {target:?} at the same time, which doesn't exist");
+                }
+            }
         }
         for (id, node) in &self.nodes {
             if id.is_empty() || id.chars().any(char::is_whitespace) {
@@ -331,6 +352,7 @@ pub struct RunReport {
 }
 
 /// Runs workflows against the game.
+#[derive(Clone)]
 pub struct Runner {
     pub game: Arc<Game>,
     pub table: Arc<CommandTable>,
@@ -341,133 +363,183 @@ pub struct Runner {
     pub dry_run: bool,
 }
 
+/// One run of a workflow, shared by its branches.
+struct RunCtx {
+    flow: Flow,
+    phrase: String,
+    confidence: f32,
+    steps: AtomicUsize,
+    stopped: AtomicBool,
+    report: Mutex<RunReport>,
+    /// Branches started and not yet awaited.
+    branches: Mutex<Vec<tokio::task::JoinHandle<()>>>,
+}
+
 impl Runner {
     pub async fn run(&self, flow: &Flow, phrase: &str, confidence: f32) -> RunReport {
-        let mut report = RunReport::default();
-        let mut reason = String::new();
-        let mut last_action = String::new();
-        let mut last_status: Option<String> = None;
-        let mut current = Some(flow.start.clone());
-
-        while let Some(id) = current.take() {
-            if report.steps == MAX_STEPS {
-                self.info(match crate::i18n::lang() {
-                    crate::i18n::Lang::Fr => format!("workflow « {} » arrêté : plus de {MAX_STEPS} étapes", flow.label()),
-                    crate::i18n::Lang::En => format!("workflow \"{}\" stopped: more than {MAX_STEPS} steps", flow.label()),
-                });
+        let ctx = Arc::new(RunCtx {
+            flow: flow.clone(),
+            phrase: phrase.to_owned(),
+            confidence,
+            steps: AtomicUsize::new(0),
+            stopped: AtomicBool::new(false),
+            report: Mutex::new(RunReport::default()),
+            branches: Mutex::new(Vec::new()),
+        });
+        self.clone().walk(ctx.clone(), flow.start.clone()).await;
+        // Branches may start more branches: wait until none is left.
+        loop {
+            let started = std::mem::take(&mut *ctx.branches.lock().unwrap());
+            if started.is_empty() {
                 break;
             }
-            report.steps += 1;
-            let Some(node) = flow.nodes.get(&id) else { break };
-            current = match node {
-                Node::If { when, then, otherwise } => match when.check(&self.game.current_state()) {
-                    Ok(()) => then.clone(),
-                    Err(r) => {
-                        reason = r;
-                        otherwise.clone()
+            for branch in started {
+                let _ = branch.await;
+            }
+        }
+        let mut report = std::mem::take(&mut *ctx.report.lock().unwrap());
+        report.steps = ctx.steps.load(Ordering::SeqCst).min(MAX_STEPS);
+        report
+    }
+
+    /// Follows one branch from `start`; the branches it meets run on their own tasks.
+    fn walk(self, ctx: Arc<RunCtx>, start: String) -> Pin<Box<dyn Future<Output = ()> + Send>> {
+        Box::pin(async move {
+            let flow = &ctx.flow;
+            let phrase = ctx.phrase.as_str();
+            let confidence = ctx.confidence;
+            let mut reason = String::new();
+            let mut last_action = String::new();
+            let mut last_status: Option<String> = None;
+            let mut current = Some(start);
+
+            while let Some(id) = current.take() {
+                // Shared by every branch, so a loop that starts branches stops too.
+                if ctx.steps.fetch_add(1, Ordering::SeqCst) >= MAX_STEPS {
+                    if !ctx.stopped.swap(true, Ordering::SeqCst) {
+                        self.info(match crate::i18n::lang() {
+                            crate::i18n::Lang::Fr => format!("workflow « {} » arrêté : plus de {MAX_STEPS} étapes", flow.label()),
+                            crate::i18n::Lang::En => format!("workflow \"{}\" stopped: more than {MAX_STEPS} steps", flow.label()),
+                        });
                     }
-                },
-                Node::Switch { cases, otherwise } => {
-                    let state = self.game.current_state();
-                    match cases.iter().find(|c| c.when.check(&state).is_ok()) {
-                        Some(case) => case.next.clone(),
-                        None => {
-                            if let Some(Err(r)) = cases.first().map(|c| c.when.check(&state)) {
-                                reason = r;
-                            }
+                    break;
+                }
+                let Some(node) = flow.nodes.get(&id) else { break };
+                for target in flow.parallel.get(&id).into_iter().flatten() {
+                    let branch = tokio::spawn(self.clone().walk(ctx.clone(), target.clone()));
+                    ctx.branches.lock().unwrap().push(branch);
+                }
+                current = match node {
+                    Node::If { when, then, otherwise } => match when.check(&self.game.current_state()) {
+                        Ok(()) => then.clone(),
+                        Err(r) => {
+                            reason = r;
                             otherwise.clone()
                         }
-                    }
-                }
-                Node::Action { action, hold_ms, ok, failed } => {
-                    last_action = action.clone();
-                    let (next, step_ok) = if self.dry_run {
-                        println!("» « {phrase} » → {action} (dry run)");
-                        self.journal.log(Event::new("dry").phrase(phrase).action(action).confidence(confidence));
-                        last_status = None;
-                        (ok, true)
-                    } else {
-                        match self.game.trigger(action, *hold_ms).await {
-                            Ok(status) if status.ends_with("_OK") => {
-                                last_status = Some(status);
-                                (ok, true)
-                            }
-                            Ok(status) => {
-                                reason = journal::status_reason(&status);
-                                last_status = Some(status);
-                                (failed, false)
-                            }
-                            Err(r) => {
-                                reason = r;
-                                last_status = None;
-                                (failed, false)
+                    },
+                    Node::Switch { cases, otherwise } => {
+                        let state = self.game.current_state();
+                        match cases.iter().find(|c| c.when.check(&state).is_ok()) {
+                            Some(case) => case.next.clone(),
+                            None => {
+                                if let Some(Err(r)) = cases.first().map(|c| c.when.check(&state)) {
+                                    reason = r;
+                                }
+                                otherwise.clone()
                             }
                         }
-                    };
-                    // A result going straight to a reply is reported by that reply.
-                    let replied = next.as_ref().and_then(|n| flow.nodes.get(n)).is_some_and(|n| matches!(n, Node::Reply { .. }));
-                    if !replied && !self.dry_run {
-                        let mut event = Event::new("step").phrase(phrase).action(action);
+                    }
+                    Node::Action { action, hold_ms, ok, failed } => {
+                        last_action = action.clone();
+                        let (next, step_ok) = if self.dry_run {
+                            println!("» « {phrase} » → {action} (dry run)");
+                            self.journal.log(Event::new("dry").phrase(phrase).action(action).confidence(confidence));
+                            last_status = None;
+                            (ok, true)
+                        } else {
+                            match self.game.trigger(action, *hold_ms).await {
+                                Ok(status) if status.ends_with("_OK") => {
+                                    last_status = Some(status);
+                                    (ok, true)
+                                }
+                                Ok(status) => {
+                                    reason = journal::status_reason(&status);
+                                    last_status = Some(status);
+                                    (failed, false)
+                                }
+                                Err(r) => {
+                                    reason = r;
+                                    last_status = None;
+                                    (failed, false)
+                                }
+                            }
+                        };
+                        // A result going straight to a reply is reported by that reply.
+                        let replied = next.as_ref().and_then(|n| flow.nodes.get(n)).is_some_and(|n| matches!(n, Node::Reply { .. }));
+                        if !replied && !self.dry_run {
+                            let mut event = Event::new("step").phrase(phrase).action(action);
+                            if let Some(s) = &last_status {
+                                event = event.detail(s.clone());
+                            }
+                            if !step_ok {
+                                event = event.reason(reason.clone());
+                            }
+                            self.journal.log(event);
+                        }
+                        next.clone()
+                    }
+                    Node::Wait { ms, next } => {
+                        tokio::time::sleep(Duration::from_millis(u64::from(*ms))).await;
+                        next.clone()
+                    }
+                    Node::WaitState { when, timeout_ms, ok, timeout } => {
+                        let mut rx = self.game.state();
+                        let wait = async { rx.wait_for(|s| when.check(s).is_ok()).await.is_ok() };
+                        let reached = tokio::time::timeout(Duration::from_millis(u64::from(*timeout_ms)), wait).await;
+                        match reached {
+                            Ok(true) => ok.clone(),
+                            _ => {
+                                reason = when.check(&self.game.current_state()).err().unwrap_or_else(|| crate::i18n::speaking(|| crate::i18n::tr("délai dépassé", "timed out")).into());
+                                timeout.clone()
+                            }
+                        }
+                    }
+                    Node::Say { text, next } => {
+                        let text = fill(&text[journal::random_index(text.len())], phrase, &last_action, &reason);
+                        println!("  Jarvis : « {text} »");
+                        (self.speak)(&text);
+                        self.journal.log(Event::new("say").phrase(phrase).reply(text.clone()));
+                        ctx.report.lock().unwrap().spoken.push(text);
+                        next.clone()
+                    }
+                    Node::Reply { outcome, text, next } => {
+                        let reply = journal::pick_reply(text, &self.table, *outcome, phrase, &last_action, &reason);
+                        let status_text = last_status.as_deref().map_or("-", |s| s.trim_start_matches("TRIGGER_GAME_ACTION_STATUS_"));
+                        println!("» « {phrase} » → {} : {status_text}", if last_action.is_empty() { "-" } else { &last_action });
+                        println!("  Jarvis : « {reply} »");
+                        if self.table.speech.says(outcome.kind()) {
+                            (self.speak)(&reply);
+                        }
+                        let mut event = Event::new(outcome.kind()).phrase(phrase).reply(reply.clone()).confidence(confidence);
+                        if !last_action.is_empty() {
+                            event = event.action(&last_action);
+                        }
+                        if *outcome != Outcome::Ok && !reason.is_empty() {
+                            event = event.reason(reason.clone());
+                        }
                         if let Some(s) = &last_status {
                             event = event.detail(s.clone());
                         }
-                        if !step_ok {
-                            event = event.reason(reason.clone());
-                        }
                         self.journal.log(event);
+                        let mut report = ctx.report.lock().unwrap();
+                        report.outcome = Some(*outcome);
+                        report.spoken.push(reply);
+                        drop(report);
+                        next.clone()
                     }
-                    next.clone()
-                }
-                Node::Wait { ms, next } => {
-                    tokio::time::sleep(Duration::from_millis(u64::from(*ms))).await;
-                    next.clone()
-                }
-                Node::WaitState { when, timeout_ms, ok, timeout } => {
-                    let mut rx = self.game.state();
-                    let wait = async { rx.wait_for(|s| when.check(s).is_ok()).await.is_ok() };
-                    let reached = tokio::time::timeout(Duration::from_millis(u64::from(*timeout_ms)), wait).await;
-                    match reached {
-                        Ok(true) => ok.clone(),
-                        _ => {
-                            reason = when.check(&self.game.current_state()).err().unwrap_or_else(|| crate::i18n::speaking(|| crate::i18n::tr("délai dépassé", "timed out")).into());
-                            timeout.clone()
-                        }
-                    }
-                }
-                Node::Say { text, next } => {
-                    let text = fill(&text[journal::random_index(text.len())], phrase, &last_action, &reason);
-                    println!("  Jarvis : « {text} »");
-                    (self.speak)(&text);
-                    self.journal.log(Event::new("say").phrase(phrase).reply(text.clone()));
-                    report.spoken.push(text);
-                    next.clone()
-                }
-                Node::Reply { outcome, text, next } => {
-                    let reply = journal::pick_reply(text, &self.table, *outcome, phrase, &last_action, &reason);
-                    let status_text = last_status.as_deref().map_or("-", |s| s.trim_start_matches("TRIGGER_GAME_ACTION_STATUS_"));
-                    println!("» « {phrase} » → {} : {status_text}", if last_action.is_empty() { "-" } else { &last_action });
-                    println!("  Jarvis : « {reply} »");
-                    if self.table.speech.says(outcome.kind()) {
-                        (self.speak)(&reply);
-                    }
-                    let mut event = Event::new(outcome.kind()).phrase(phrase).reply(reply.clone()).confidence(confidence);
-                    if !last_action.is_empty() {
-                        event = event.action(&last_action);
-                    }
-                    if *outcome != Outcome::Ok && !reason.is_empty() {
-                        event = event.reason(reason.clone());
-                    }
-                    if let Some(s) = &last_status {
-                        event = event.detail(s.clone());
-                    }
-                    self.journal.log(event);
-                    report.outcome = Some(*outcome);
-                    report.spoken.push(reply);
-                    next.clone()
-                }
-            };
-        }
-        report
+                };
+            }
+        })
     }
 
     fn info(&self, text: String) {
@@ -479,7 +551,6 @@ impl Runner {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::Mutex;
 
     const MACRO: &str = r#"
         [[flow]]
@@ -596,6 +667,79 @@ mod tests {
         assert_eq!(second.outcome, Some(Outcome::Skipped));
         assert_eq!(second.spoken, ["Inutile, le train est en cours de sortie."]);
         assert_eq!(said.lock().unwrap().len(), 2);
+        let _ = std::fs::remove_file(log);
+    }
+
+    const PARALLEL: &str = r#"
+        [[flow]]
+        phrases = ["tout ensemble"]
+        start = "gear"
+
+        [flow.parallel]
+        gear = ["hello"]
+
+        [flow.nodes.gear]
+        type = "action"
+        action = "v_toggle_landing_system"
+        ok = "ok"
+
+        [flow.nodes.ok]
+        type = "reply"
+        outcome = "ok"
+        text = ["Train sorti."]
+
+        [flow.nodes.hello]
+        type = "say"
+        text = ["Bonjour."]
+    "#;
+
+    #[tokio::test]
+    async fn runs_parallel_branches() {
+        let t = table(PARALLEL);
+        let flow = t.flows[0].clone();
+        let (r, _said, log) = runner(t).await;
+        let report = r.run(&flow, "tout ensemble", 1.0).await;
+        assert_eq!(report.outcome, Some(Outcome::Ok));
+        let mut spoken = report.spoken.clone();
+        spoken.sort();
+        assert_eq!(spoken, ["Bonjour.", "Train sorti."]);
+        assert_eq!(report.steps, 3);
+        assert_eq!(r.game.current_state().gear, Some(crate::state::Deploy::Deploying));
+        let _ = std::fs::remove_file(log);
+    }
+
+    #[test]
+    fn checks_parallel_targets() {
+        assert!(toml::from_str::<CommandTable>(&PARALLEL.replace("[\"hello\"]", "[\"nowhere\"]")).unwrap().normalized().is_err());
+        assert!(toml::from_str::<CommandTable>(&PARALLEL.replace("[\"hello\"]", "[\"gear\"]")).unwrap().normalized().is_err());
+        // A branch from a node that no longer exists is dropped, like its layout.
+        let t = table(&PARALLEL.replace("gear = [\"hello\"]", "gone = [\"hello\"]"));
+        assert!(t.flows[0].parallel.is_empty());
+    }
+
+    #[tokio::test]
+    async fn parallel_loops_are_stopped() {
+        // Each step starts one more branch on itself: the shared step count ends it.
+        let t = table(
+            r#"
+            [[flow]]
+            phrases = ["boucle"]
+            start = "a"
+            parallel = { a = ["b"], b = ["a"] }
+            [flow.nodes.a]
+            type = "wait"
+            ms = 1
+            next = "b"
+            [flow.nodes.b]
+            type = "wait"
+            ms = 1
+            next = "a"
+            "#,
+        );
+        let flow = t.flows[0].clone();
+        let (r, _said, log) = runner(t).await;
+        let report = tokio::time::timeout(Duration::from_secs(10), r.run(&flow, "boucle", 1.0)).await.unwrap();
+        assert_eq!(report.steps, MAX_STEPS);
         let _ = std::fs::remove_file(log);
     }
 

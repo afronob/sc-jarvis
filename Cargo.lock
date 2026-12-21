@@ -3018,7 +3018,7 @@ dependencies = [
 
 [[package]]
 name = "sc-jarvis"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -3039,7 +3039,7 @@ dependencies = [
 
 [[package]]
 name = "sc-jarvis-app"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "sc-jarvis",

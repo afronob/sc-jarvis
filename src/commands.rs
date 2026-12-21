@@ -16,9 +16,13 @@ pub struct CommandTable {
     /// Default replies, for commands that don't set their own.
     #[serde(default, skip_serializing_if = "Replies::is_empty")]
     pub replies: Replies,
-    /// fr or en: speech model, voice, spoken reasons, game labels and admin page.
+    /// fr or en: speech model (the commands' language), game labels and admin page.
     #[serde(default)]
     pub lang: crate::i18n::Lang,
+    /// fr or en: the language Jarvis answers in (voice, built-in replies, spoken reasons).
+    /// Unset: `lang`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reply_lang: Option<crate::i18n::Lang>,
     /// Jarvis's voice.
     #[serde(default)]
     pub speech: SpeechSettings,
@@ -79,7 +83,9 @@ impl Replies {
 const SAVE_HEADER: &str = "# Voice commands: each phrase the player says maps to one game action.
 # Edited by jarvis-admin; comments other than this header are not kept.
 #
-# - Phrases are lowercase French words that the Vosk model knows.
+# - `lang`: fr or en (speech model, game labels, admin page). Phrases are lowercase words of
+#   that language that the Vosk model knows.
+# - `reply_lang` (optional): fr or en, the language Jarvis answers in; `lang` when unset.
 # - `action` must be an id from `list-actions` (the game's allowlist).
 # - `hold_ms` (optional) holds the action; only for actions listed as holdable.
 # - `when` (optional) runs the command only in that flight state, e.g. { gear = \"retracted\" }.
@@ -104,6 +110,54 @@ pub fn normalize(text: &str) -> String {
 }
 
 impl CommandTable {
+    /// The language Jarvis answers in.
+    pub fn reply_lang(&self) -> crate::i18n::Lang {
+        self.reply_lang.unwrap_or(self.lang)
+    }
+
+    /// Puts in `to` the replies and default workflows' texts that are another language's
+    /// defaults (after a change of language). Texts the user wrote are kept.
+    pub fn localize_default_texts(&mut self, to: crate::i18n::Lang) -> Result<()> {
+        use crate::flow::Node;
+        use crate::i18n::Lang;
+        fn text(node: &Node) -> Option<&Vec<String>> {
+            match node {
+                Node::Say { text, .. } | Node::Reply { text, .. } => Some(text),
+                _ => None,
+            }
+        }
+        let defaults = |l: Lang| -> Result<CommandTable> { toml::from_str::<CommandTable>(l.default_config())?.normalized() };
+        let target = defaults(to)?;
+        let others = [Lang::Fr, Lang::En].into_iter().filter(|&l| l != to).map(defaults).collect::<Result<Vec<_>>>()?;
+        if self.replies.is_empty() || others.iter().any(|o| o.replies == self.replies) {
+            self.replies = target.replies.clone();
+        }
+        let default_text = |table: &CommandTable, flow: &str, id: &str| -> Option<Vec<String>> {
+            table.flows.iter().find(|f| f.name == flow).and_then(|f| f.nodes.get(id)).and_then(text).filter(|t| !t.is_empty()).cloned()
+        };
+        for flow in &mut self.flows {
+            let name = flow.name.clone();
+            for (id, node) in &mut flow.nodes {
+                let (Node::Say { text, .. } | Node::Reply { text, .. }) = node else { continue };
+                let Some(new) = default_text(&target, &name, id) else { continue };
+                if others.iter().any(|o| default_text(o, &name, id).as_ref() == Some(text)) {
+                    *text = new;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Swaps a voice of another language than the replies' for the reply language's default.
+    pub fn fit_voice(&mut self) {
+        let lang = self.reply_lang();
+        if !self.speech.piper_voice.starts_with(lang.voice_prefix()) {
+            self.speech.piper_voice = lang.default_voice().into();
+            self.speech.piper_speaker.clear();
+            self.speech.system_voice.clear();
+        }
+    }
+
     pub fn load(path: &Path) -> Result<Self> {
         let text = std::fs::read_to_string(path)
             .with_context(|| format!("reading {}", path.display()))?;
@@ -244,6 +298,26 @@ mod tests {
         assert_eq!(trim_unknown("ping").as_deref(), Some("ping"));
         assert_eq!(trim_unknown("sortir [unk] train"), None);
         assert_eq!(trim_unknown("[unk] [unk]"), None);
+    }
+
+    #[test]
+    fn localizes_only_default_texts() {
+        use crate::flow::Node;
+        use crate::i18n::Lang;
+        let mut t: CommandTable = toml::from_str::<CommandTable>(Lang::Fr.default_config()).unwrap().normalized().unwrap();
+        // A text the user wrote stays as it is.
+        let Some(Node::Reply { text, .. }) = t.flows[1].nodes.get_mut("ok") else { panic!("no reply node") };
+        *text = vec!["Train rentré, chef.".into()];
+        t.reply_lang = Some(Lang::En);
+        t.localize_default_texts(t.reply_lang()).unwrap();
+        t.fit_voice();
+        let en: CommandTable = toml::from_str::<CommandTable>(Lang::En.default_config()).unwrap().normalized().unwrap();
+        assert_eq!(t.replies, en.replies);
+        assert_eq!(t.flows[0].nodes["ok"], en.flows[0].nodes["ok"]);
+        assert!(matches!(&t.flows[1].nodes["ok"], Node::Reply { text, .. } if text == &vec!["Train rentré, chef.".to_owned()]));
+        assert!(t.speech.piper_voice.starts_with("en_"));
+        // The phrases stay in French.
+        assert_eq!(t.flows[0].phrases, vec!["sort le train"]);
     }
 
     #[test]

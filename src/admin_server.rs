@@ -176,6 +176,7 @@ pub fn parse_args() -> Result<Args> {
 pub async fn serve(args: Args, ready: Option<tokio::sync::oneshot::Sender<std::net::SocketAddr>>) -> Result<()> {
     let first = CommandTable::load(&args.config)?; // fail early on a broken file
     crate::i18n::set(first.lang);
+    crate::i18n::set_reply(first.reply_lang());
 
     let game = if args.mock {
         Some(Game::mock().await?)
@@ -246,6 +247,7 @@ pub async fn serve(args: Args, ready: Option<tokio::sync::oneshot::Sender<std::n
         .route("/api/jarvis/say", post(jarvis_say))
         .route("/api/passphrase", put(set_passphrase).delete(clear_passphrase))
         .route("/api/lang", post(set_lang))
+        .route("/api/reply_lang", post(set_reply_lang))
         .route("/api/game", get(game_info))
         .route("/api/signals", get(signals))
         .route("/api/window/fullscreen", post(fullscreen))
@@ -582,6 +584,7 @@ async fn mode(app: &App) -> &'static str {
 
 async fn state(State(app): State<Arc<App>>) -> Result<Json<StateBody>, ApiError> {
     let config = CommandTable::load(&app.config).map_err(bad)?;
+    crate::i18n::set_reply(config.reply_lang());
     if config.lang != crate::i18n::lang() {
         crate::i18n::set(config.lang);
         load_labels(&app).await;
@@ -612,8 +615,9 @@ struct LangDone {
     replaced_workflows: bool,
 }
 
-/// Switches Jarvis's language: saved in commands.toml, with the voice and, when the workflows
-/// are still the other language's defaults, this language's default workflows and replies.
+/// Switches Jarvis's language: saved in commands.toml, with, when the workflows are still the
+/// other language's defaults, this language's default workflows. Default replies follow the
+/// reply language, and so does the voice.
 async fn set_lang(State(app): State<Arc<App>>, Json(body): Json<LangBody>) -> Result<Json<LangDone>, ApiError> {
     use crate::i18n::Lang;
     let _guard = app.save_lock.lock().await;
@@ -623,24 +627,20 @@ async fn set_lang(State(app): State<Arc<App>>, Json(body): Json<LangBody>) -> Re
     let flows_text = |t: &CommandTable| toml::to_string(&t.flows).unwrap_or_default();
     let mut replaced = false;
     if table.lang != lang {
-        let old = defaults(table.lang).map_err(bad)?;
-        let new = defaults(lang).map_err(bad)?;
-        if flows_text(&table) == flows_text(&old) && table.commands.is_empty() {
-            table.flows = new.flows;
+        // Default workflows whose replies were put in another reply language are still untouched.
+        let mut probe = table.clone();
+        probe.localize_default_texts(table.lang).map_err(bad)?;
+        if flows_text(&probe) == flows_text(&defaults(table.lang).map_err(bad)?) && table.commands.is_empty() {
+            table.flows = defaults(lang).map_err(bad)?.flows;
             replaced = true;
-        }
-        if table.replies.is_empty() || toml::to_string(&table.replies).ok() == toml::to_string(&old.replies).ok() {
-            table.replies = new.replies;
         }
     }
     table.lang = lang;
-    if !table.speech.piper_voice.starts_with(lang.voice_prefix()) {
-        table.speech.piper_voice = lang.default_voice().into();
-        table.speech.piper_speaker.clear();
-        table.speech.system_voice.clear();
-    }
+    table.localize_default_texts(table.reply_lang()).map_err(bad)?;
+    table.fit_voice();
     table.save(&app.config).map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")))?;
     crate::i18n::set(lang);
+    crate::i18n::set_reply(table.reply_lang());
     load_labels(&app).await;
     app.journal.log(Event::new("info").detail(match lang {
         Lang::Fr => "langue : français (redémarrer jarvis pour appliquer)".to_owned(),
@@ -649,11 +649,46 @@ async fn set_lang(State(app): State<Arc<App>>, Json(body): Json<LangBody>) -> Re
     Ok(Json(LangDone { lang, replaced_workflows: replaced }))
 }
 
-async fn save_config(State(app): State<Arc<App>>, Json(table): Json<CommandTable>) -> Result<Json<CommandTable>, ApiError> {
-    let table = table.normalized().map_err(bad)?;
+#[derive(Deserialize)]
+struct ReplyLangBody {
+    /// `None`: the same as `lang`.
+    reply_lang: Option<crate::i18n::Lang>,
+}
+
+/// Sets the language Jarvis answers in, whatever the commands' language: saved in
+/// commands.toml, with the voice and the default replies and workflow texts of that language.
+async fn set_reply_lang(State(app): State<Arc<App>>, Json(body): Json<ReplyLangBody>) -> Result<Json<CommandTable>, ApiError> {
+    use crate::i18n::{tr, Lang};
     let _guard = app.save_lock.lock().await;
+    let mut table = CommandTable::load(&app.config).map_err(bad)?;
+    table.reply_lang = body.reply_lang;
+    table.localize_default_texts(table.reply_lang()).map_err(bad)?;
+    table.fit_voice();
+    table.save(&app.config).map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")))?;
+    crate::i18n::set_reply(table.reply_lang());
+    let which = match table.reply_lang() {
+        Lang::Fr => tr("français", "French"),
+        Lang::En => tr("anglais", "English"),
+    };
+    app.journal.log(Event::new("info").detail(format!(
+        "{} {which} {}",
+        tr("réponses de Jarvis :", "Jarvis's replies:"),
+        tr("(redémarrer jarvis pour appliquer)", "(restart jarvis to apply)")
+    )));
+    Ok(Json(table))
+}
+
+async fn save_config(State(app): State<Arc<App>>, Json(table): Json<CommandTable>) -> Result<Json<CommandTable>, ApiError> {
+    let mut table = table.normalized().map_err(bad)?;
+    let _guard = app.save_lock.lock().await;
+    // The languages have their own routes (/api/lang, /api/reply_lang): the page doesn't send them.
+    match CommandTable::load(&app.config) {
+        Ok(disk) => (table.lang, table.reply_lang) = (disk.lang, disk.reply_lang),
+        Err(_) => (table.lang, table.reply_lang) = (crate::i18n::lang(), None),
+    }
     table.save(&app.config).map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")))?;
     crate::i18n::set(table.lang);
+    crate::i18n::set_reply(table.reply_lang());
     let text = format!(
         "{} {} {} {} {}",
         table.commands.len(),

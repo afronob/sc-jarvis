@@ -197,6 +197,7 @@
 
   .settings + .settings { margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--line); }
   .settings h2 { font: 600 14px var(--head); letter-spacing: .12em; text-transform: uppercase; color: var(--accent); margin: 0 0 10px; display: flex; align-items: baseline; gap: 10px; }
+  .settings h3 { font: 600 12px var(--head); letter-spacing: .1em; text-transform: uppercase; color: var(--accent); margin: 14px 0 8px; display: flex; align-items: baseline; gap: 10px; }
   .settings h2 .hint { font: 400 12px inherit; letter-spacing: 0; text-transform: none; margin: 0; color: var(--muted); }
   .settings > p.hint { margin: 0 0 8px; }
   .settings label.inline { display: flex; align-items: center; gap: 8px; }
@@ -249,10 +250,11 @@
   .setup-langs { display: flex; gap: 14px; margin: 18px 0 6px; }
   .setup-langs .lang-big { flex: 1; padding: 18px 0; font: 600 18px var(--head); letter-spacing: .1em; }
   .lang-pick { display: inline-flex; gap: 0; margin-left: 10px; vertical-align: middle; }
-  .lang-pick .lang-btn { border-radius: 0; padding: 3px 10px; font-size: 12px; text-transform: none; letter-spacing: 0; }
-  .lang-pick .lang-btn:first-child { border-radius: 3px 0 0 3px; }
-  .lang-pick .lang-btn:last-child { border-radius: 0 3px 3px 0; border-left: 0; }
-  .lang-pick .lang-btn[aria-pressed="true"] { background: rgba(62, 224, 255, .18); color: var(--accent); border-color: var(--accent); }
+  .lang-pick button { border-radius: 0; padding: 3px 10px; font-size: 12px; text-transform: none; letter-spacing: 0; }
+  .lang-pick button:first-child { border-radius: 3px 0 0 3px; }
+  .lang-pick button:last-child { border-radius: 0 3px 3px 0; }
+  .lang-pick button + button { border-left: 0; }
+  .lang-pick button[aria-pressed="true"] { background: rgba(62, 224, 255, .18); color: var(--accent); border-color: var(--accent); }
   .setup-box { position: relative; width: min(760px, 100%); padding: 28px 30px; border: 1px solid var(--line-hi); background: var(--corners), linear-gradient(180deg, var(--panel2), var(--panel)); box-shadow: 0 30px 80px #000c, 0 0 40px -20px var(--glow); }
   .setup h1 { display: flex; align-items: center; gap: 12px; margin: 0 0 18px; font: 600 22px var(--head); letter-spacing: .14em; text-transform: uppercase; }
   .setup h1 svg { width: 32px; height: 32px; }
@@ -437,6 +439,8 @@
         <section class="settings">
           <h2>Langue · Language <span class="lang-pick"><button type="button" class="lang-btn" data-lang="fr">Français</button><button type="button" class="lang-btn" data-lang="en">English</button></span></h2>
           <p class="hint">Change la reconnaissance vocale, la voix, les réponses de Jarvis et l'interface. Les phrases de vos workflows doivent être dans cette langue ; des workflows par défaut non modifiés sont remplacés par ceux de la langue choisie. Redémarrez jarvis ensuite.</p>
+          <h3>Langue des réponses <span class="lang-pick"><button type="button" class="rlang-btn" data-rlang="">Même langue</button><button type="button" class="rlang-btn" data-rlang="fr">Français</button><button type="button" class="rlang-btn" data-rlang="en">English</button></span></h3>
+          <p class="hint">Jarvis peut répondre dans une autre langue que celle des commandes, par exemple commandes en français et réponses en anglais. La voix et les réponses par défaut suivent ; les réponses que vous avez écrites restent telles quelles. Redémarrez jarvis ensuite.</p>
         </section>
         <section class="settings">
           <h2>Composants vocaux <button id="setup-again" type="button" class="icon" title="Rouvrir l'assistant d'initialisation">Assistant…</button></h2>
@@ -511,14 +515,14 @@
       </div>
       <div id="tab-flows" hidden>
         <div id="wf-empty" class="empty">Aucun workflow : plusieurs étapes pour une phrase (conditions, actions, attentes, paroles).<br><br><button id="wf-new-empty">+ Workflow</button> <button id="wf-import-empty">Importer…</button></div>
-        <input type="file" id="wf-import-file" accept=".toml,text/plain" hidden>
+        <input type="file" id="wf-import-file" accept=".toml,text/plain" multiple hidden>
         <div id="wf-main">
           <div class="wf-list" id="wf-list" role="list" aria-label="Workflows"></div>
           <div class="toolbar">
             <input id="wf-name" type="text" placeholder="nom du workflow" aria-label="Nom du workflow" style="flex:1;min-width:160px">
             <button id="wf-export" title="Télécharger ce workflow en fichier .toml">Exporter</button>
             <button id="wf-export-all" title="Télécharger tous les workflows dans un fichier .toml">Exporter tout</button>
-            <button id="wf-import" title="Ajouter les workflows d'un fichier .toml (export, ou commands.toml)">Importer…</button>
+            <button id="wf-import" title="Ajouter les workflows d'un ou plusieurs fichiers .toml (export, ou commands.toml)">Importer…</button>
             <button id="wf-del" class="danger">Supprimer</button>
           </div>
           <div class="chips" id="wf-phrases" style="margin:0"></div>
@@ -832,6 +836,7 @@ async function load() {
   try {
     const s = await api("GET", "/api/state");
     state.table = fromServer(s.config);
+    renderReplyLang();
     renderVoice();
     setActions(s.actions);
     $("#log-path").textContent = s.log_path;
@@ -862,6 +867,23 @@ for (const b of document.querySelectorAll(".lang-btn")) {
     } catch (e) { toast(e.message, true); }
   };
 }
+// ---- Reply language: Jarvis can answer in another language than the commands'.
+function renderReplyLang() {
+  const cur = state.table?.reply_lang || "";
+  for (const b of document.querySelectorAll(".rlang-btn")) b.setAttribute("aria-pressed", String(b.dataset.rlang === cur));
+}
+for (const b of document.querySelectorAll(".rlang-btn")) {
+  b.onclick = async () => {
+    if (!state.table || (state.table.reply_lang || "") === b.dataset.rlang) return;
+    if (state.dirty) return toast(L("Enregistrez ou rechargez d'abord vos modifications.", "Save or reload your changes first."), true);
+    try {
+      await api("POST", "/api/reply_lang", { reply_lang: b.dataset.rlang || null });
+      await load();
+      const which = { fr: L("en français", "in French"), en: L("en anglais", "in English") }[state.table.reply_lang || LANG];
+      toast(L(`Jarvis répondra ${which}. Redémarrez jarvis pour appliquer.`, `Jarvis will answer ${which}. Restart jarvis to apply.`));
+    } catch (e) { toast(e.message, true); }
+  };
+}
 if (sessionStorage.getItem("jarvis-lang-note")) {
   const replaced = sessionStorage.getItem("jarvis-lang-note") === "1";
   sessionStorage.removeItem("jarvis-lang-note");
@@ -872,6 +894,7 @@ if (sessionStorage.getItem("jarvis-lang-note")) {
 function fromServer(t) {
   return {
     min_confidence: t.min_confidence,
+    reply_lang: t.reply_lang || null,
     replies: t.replies || {},
     speech: t.speech || {},
     voice: t.voice || {},
@@ -1289,7 +1312,8 @@ function renderVoice() {
     return l;
   };
 
-  const piperOpts = voiceInfo.piper.filter((v) => v.startsWith(LANG + "_")).map((v) => [v, v]);
+  // The voice speaks the replies: their language, which may differ from the interface's.
+  const piperOpts = voiceInfo.piper.filter((v) => v.startsWith((state.table.reply_lang || LANG) + "_")).map((v) => [v, v]);
   if (s.piper_voice && !voiceInfo.piper.includes(s.piper_voice)) piperOpts.unshift([s.piper_voice, `${s.piper_voice} (non installée)`]);
   // Multi-speaker voice: pick who speaks. Switching to a voice without that speaker resets it.
   const speakers = voiceInfo.piper_speakers[s.piper_voice] || [];
@@ -2304,42 +2328,52 @@ async function exportFlows(flows, filename) {
   }
 }
 
-async function importFlows(file) {
-  try {
-    const res = await fetch("/api/flows/import", { method: "POST", headers: { "Content-Type": "text/plain; charset=utf-8" }, body: await file.text() });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error || res.statusText);
-    const names = new Set(state.table.flow.map((f, i) => flowLabel(f, i)));
-    const first = state.table.flow.length;
-    for (const raw of data) {
-      const f = flowFromServer(raw);
-      let name = f.name || f.phrases[0] || "workflow";
-      while (names.has(name)) name += " (importé)";
-      f.name = name;
-      names.add(name);
-      state.table.flow.push(f);
-      touchFlow(f);
-    }
-    wf.cur = first;
-    setSel(null);
-    setDirty(true);
-    showTab("flows");
-    render();
-    const dups = data.flatMap((f) => f.phrases).filter((p) => phraseUses().get(p) > 1);
-    toast(`${data.length} workflow${data.length > 1 ? "s" : ""} importé${data.length > 1 ? "s" : ""}. ` +
-      (dups.length ? `Phrases déjà utilisées : ${[...new Set(dups)].join(", ")}. ` : "") + "Enregistrez pour appliquer.", dups.length > 0);
-  } catch (e) {
-    toast("Import refusé : " + e.message, true);
+/** Reads one file's workflows through the server, which converts and checks them. */
+async function readFlowFile(file) {
+  const res = await fetch("/api/flows/import", { method: "POST", headers: { "Content-Type": "text/plain; charset=utf-8" }, body: await file.text() });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || res.statusText);
+  return data;
+}
+
+/** Adds the workflows of several files; a refused file doesn't stop the others. */
+async function importFlows(files) {
+  const results = await Promise.allSettled(files.map(readFlowFile));
+  const refused = results.flatMap((r, i) => (r.status === "rejected" ? [`${files[i].name} (${r.reason.message})`] : []));
+  const data = results.flatMap((r) => (r.status === "fulfilled" ? r.value : []));
+  if (!data.length) {
+    toast("Import refusé : " + refused.join(" ; "), true);
+    return;
   }
+  const names = new Set(state.table.flow.map((f, i) => flowLabel(f, i)));
+  const first = state.table.flow.length;
+  for (const raw of data) {
+    const f = flowFromServer(raw);
+    let name = f.name || f.phrases[0] || "workflow";
+    while (names.has(name)) name += " (importé)";
+    f.name = name;
+    names.add(name);
+    state.table.flow.push(f);
+    touchFlow(f);
+  }
+  wf.cur = first;
+  setSel(null);
+  setDirty(true);
+  showTab("flows");
+  render();
+  const dups = data.flatMap((f) => f.phrases).filter((p) => phraseUses().get(p) > 1);
+  toast(`${data.length} workflow${data.length > 1 ? "s" : ""} importé${data.length > 1 ? "s" : ""}. ` +
+    (dups.length ? `Phrases déjà utilisées : ${[...new Set(dups)].join(", ")}. ` : "") +
+    (refused.length ? `Fichiers refusés : ${refused.join(" ; ")}. ` : "") + "Enregistrez pour appliquer.", dups.length > 0 || refused.length > 0);
 }
 
 $("#wf-export").onclick = () => { const f = curFlow(); if (f) exportFlows([f], `${slug(flowLabel(f, wf.cur))}.workflow.toml`); };
 $("#wf-export-all").onclick = () => exportFlows(state.table.flow, "workflows-jarvis.toml");
 $("#wf-import").onclick = $("#wf-import-empty").onclick = () => $("#wf-import-file").click();
 $("#wf-import-file").onchange = (e) => {
-  const file = e.target.files[0];
-  e.target.value = ""; // the same file can be picked again
-  if (file) importFlows(file);
+  const files = [...e.target.files];
+  e.target.value = ""; // the same files can be picked again
+  if (files.length) importFlows(files);
 };
 armDelete($("#wf-del"), () => deleteFlow(wf.cur));
 $("#wf-add").append(...Object.entries(NODE_TYPES).map(([type, t]) => {
@@ -3035,7 +3069,7 @@ const EN = {
   "Chercher un workflow": "Search a workflow", "Rouvrir l'assistant d'initialisation": "Reopen the setup", "nouvelle passphrase": "new passphrase",
   "nom du workflow": "workflow name", "Nom du workflow": "Workflow name", "Télécharger ce workflow en fichier .toml": "Download this workflow as a .toml file",
   "Télécharger tous les workflows dans un fichier .toml": "Download every workflow in one .toml file",
-  "Ajouter les workflows d'un fichier .toml (export, ou commands.toml)": "Add the workflows of a .toml file (an export, or commands.toml)",
+  "Ajouter les workflows d'un ou plusieurs fichiers .toml (export, ou commands.toml)": "Add the workflows of one or more .toml files (exports, or commands.toml)",
   "ex. sortir le train": "e.g. gear down", "Relire la liste depuis le jeu": "Reload the list from the game", "Chercher une action…": "Search an action…",
   "maintien (ms)": "hold (ms)", "Déclencher cette action dans le jeu": "Trigger this action in the game", "Tester": "Test",
   "Convertir en workflow, pour ajouter des étapes": "Convert to a workflow, to add steps", "→ Workflow": "→ Workflow", "Supprimer cette entrée": "Delete this entry",
@@ -3104,6 +3138,9 @@ const EN = {
   "Obligatoire": "Required", "Recommandé": "Recommended", "Optionnel": "Optional", "Détails": "Details",
   "hors ligne (actions.json)": "offline (actions.json)", "jeu connecté": "game connected", "Workflow": "Workflow",
   "Langue · Language": "Language · Langue",
+  "Langue des réponses": "Reply language", "Même langue": "Same language",
+  "Jarvis peut répondre dans une autre langue que celle des commandes, par exemple commandes en français et réponses en anglais. La voix et les réponses par défaut suivent ; les réponses que vous avez écrites restent telles quelles. Redémarrez jarvis ensuite.":
+    "Jarvis can answer in another language than the commands', for example commands in English and replies in French. The voice and the default replies follow; replies you wrote stay as they are. Restart jarvis afterwards.",
   "Rechercher une mise à jour": "Check for an update",
   "Micro": "Microphone", "Définir…": "Set…", "Retirer": "Remove",
   "Par défaut, l'entrée audio choisie dans Windows. Un micro débranché est remplacé par celui de Windows.": "By default, the audio input chosen in Windows. An unplugged microphone falls back to the Windows one.",
@@ -3164,7 +3201,7 @@ const EN_RE = [
   [/^(\d+) nœuds? collés? dans « (.+) »\. Reliez-les au reste du workflow\.$/, (m, n, f) => `${plural(n, "node", "nodes")} pasted into "${f}". Link them to the rest of the workflow.`],
   [/^(\d+) nœuds? copiés? : Ctrl\+V dans un workflow pour coller\.$/, (m, n) => `${plural(n, "node", "nodes")} copied: Ctrl+V in a workflow to paste.`],
   [/^(\d+) workflows? exportés? : (.+)$/, (m, n, f) => `${plural(n, "workflow", "workflows")} exported: ${f}`],
-  [/^(\d+) workflows? importés?\.(.*)$/, (m, n, rest) => `${plural(n, "workflow", "workflows")} imported.` + rest.replace("Phrases déjà utilisées :", "Phrases already used:").replace("Enregistrez pour appliquer.", "Save to apply.")],
+  [/^(\d+) workflows? importés?\.(.*)$/, (m, n, rest) => `${plural(n, "workflow", "workflows")} imported.` + rest.replace("Phrases déjà utilisées :", "Phrases already used:").replace("Fichiers refusés :", "Files refused:").replace("Enregistrez pour appliquer.", "Save to apply.")],
   [/^(\d+) actions lues sur le jeu$/, "$1 actions read from the game"],
   [/^(\d+), lus dans le jeu installé$/, "$1, read from the installed game"],
   [/^Noms et descriptions de l'écran des raccourcis du jeu, lus dans (.+) \(français, anglais à défaut\)\. Rien n'est copié hors de votre installation\.$/, "Names and descriptions from the game's key bindings screen, read from $1. Nothing is copied outside your installation."],

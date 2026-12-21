@@ -353,7 +353,7 @@ fn say_system(text: &str, s: &SpeechSettings) -> Result<()> {
             .args(["-NoProfile", "-NonInteractive", "-Command", script])
             .env("JARVIS_TEXT", text)
             .env("JARVIS_VOICE", voice)
-            .env("JARVIS_CULTURE", crate::i18n::lang().culture())
+            .env("JARVIS_CULTURE", crate::i18n::reply_lang().culture())
             .env("JARVIS_VOLUME", format!("{}", (s.volume * 100.0).round() as i32))
             .env("JARVIS_RATE", format!("{}", ((s.speed - 1.0) * 10.0).round().clamp(-10.0, 10.0) as i32))
             .stdout(Stdio::null())

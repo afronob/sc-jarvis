@@ -78,15 +78,14 @@ async fn main() -> Result<()> {
     let mut args = parse_args()?;
     let mut table = CommandTable::load(&args.config)?;
     let lang = table.lang;
+    let reply_lang = table.reply_lang();
     sc_jarvis::i18n::set(lang);
+    sc_jarvis::i18n::set_reply(reply_lang);
     if args.model.is_empty() {
         args.model = format!("third_party/models/{}", lang.vosk_model());
     }
-    // A voice of the other language would read the replies with the wrong accent.
-    if !table.speech.piper_voice.starts_with(lang.voice_prefix()) {
-        table.speech.piper_voice = lang.default_voice().into();
-        table.speech.piper_speaker.clear();
-    }
+    // A voice of another language would read the replies with the wrong accent.
+    table.fit_voice();
     let table = Arc::new(table);
     let flows: Arc<Vec<Flow>> = Arc::new(table.all_flows());
     let journal = Arc::new(Journal::open(&args.log));

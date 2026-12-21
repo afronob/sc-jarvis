@@ -3,6 +3,7 @@
 #
 # - `lang`: fr or en (speech model, voice, spoken reasons, game labels, admin page).
 # - Phrases are lowercase words of that language that the Vosk model knows.
+# - `reply_lang` (optional): fr or en, the language Jarvis answers in; `lang` when unset.
 # - `action` must be an id from `list-actions` (the game's allowlist).
 # - `hold_ms` (optional) holds the action; only for actions listed as holdable.
 # - `when` (optional) runs the command only in that flight state, e.g. { gear = "retracted" }.

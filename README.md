@@ -185,6 +185,13 @@ conditions' names, the game's action labels and the admin page. Phrases must be 
 that language; switching language swaps the default workflows (`defaults/commands.*.toml`)
 only if they were not changed. Restart jarvis after a switch.
 
+Jarvis can also answer in another language than the commands': `reply_lang = "en"` (or
+`"fr"`) in `commands.toml`, or **Settings > Language > Reply language**. The commands,
+the speech model and the admin page keep `lang`. The voice, the built-in replies, the
+spoken reasons and the default workflows' replies switch to `reply_lang`. Replies you
+wrote yourself stay as they are, so write them in the reply language. Without
+`reply_lang`, Jarvis answers in `lang`.
+
 ### Voice
 
 Jarvis says its replies with Piper (local neural speech), or with the system voice if

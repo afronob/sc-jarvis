@@ -62,7 +62,7 @@ pub fn pick_reply(own: &[String], table: &CommandTable, outcome: Outcome, phrase
         };
     }
     if list.is_empty() {
-        let en = crate::i18n::lang() == crate::i18n::Lang::En;
+        let en = crate::i18n::reply_lang() == crate::i18n::Lang::En;
         let builtin = match (outcome, en) {
             (Outcome::Ok, false) => DEFAULT_OK,
             (Outcome::Skipped, false) => DEFAULT_SKIPPED,
@@ -83,8 +83,12 @@ pub(crate) fn random_index(len: usize) -> usize {
     (nanos as usize / 1000) % len
 }
 
-/// The reason, in Jarvis's language, for a trigger status other than OK.
+/// The reason, in the reply language, for a trigger status other than OK.
 pub fn status_reason(status: &str) -> String {
+    crate::i18n::speaking(|| status_reason_now(status))
+}
+
+fn status_reason_now(status: &str) -> String {
     use crate::i18n::tr;
     match status.trim_start_matches("TRIGGER_GAME_ACTION_STATUS_") {
         "UNKNOWN_ACTION" => tr("le jeu ne connaît pas cette action", "the game doesn't know this action").into(),

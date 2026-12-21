@@ -29,7 +29,7 @@ impl Deploy {
         }
     }
 
-    /// Past participle in Jarvis's language (agreed with the part's gender in French).
+    /// Past participle in the current language (agreed with the part's gender in French).
     fn french(self, feminine: bool) -> &'static str {
         if crate::i18n::lang() == crate::i18n::Lang::En {
             return match self {
@@ -215,9 +215,13 @@ impl When {
         self.checks.iter().try_for_each(|c| c.validate().map(|_| ()))
     }
 
-    /// `Err(reason)`, in French, when the state doesn't allow the command.
+    /// `Err(reason)`, in the reply language, when the state doesn't allow the command.
     /// An unknown state blocks the command: better to do nothing than the opposite.
     pub fn check(&self, state: &FlightState) -> Result<(), String> {
+        crate::i18n::speaking(|| self.check_now(state))
+    }
+
+    fn check_now(&self, state: &FlightState) -> Result<(), String> {
         deploy((tr("le train", "the landing gear"), tr("du train", "the landing gear")), false, self.gear, state.gear)?;
         deploy((tr("le VTOL", "VTOL"), tr("du VTOL", "VTOL")), false, self.vtol, state.vtol)?;
         deploy((tr("la transformation", "the transformation"), tr("de la transformation", "the transformation")), true, self.transformation, state.transformation)?;

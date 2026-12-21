@@ -429,7 +429,7 @@ impl Runner {
                     match reached {
                         Ok(true) => ok.clone(),
                         _ => {
-                            reason = when.check(&self.game.current_state()).err().unwrap_or_else(|| crate::i18n::tr("délai dépassé", "timed out").into());
+                            reason = when.check(&self.game.current_state()).err().unwrap_or_else(|| crate::i18n::speaking(|| crate::i18n::tr("délai dépassé", "timed out")).into());
                             timeout.clone()
                         }
                     }
